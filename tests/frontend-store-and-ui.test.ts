@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CodeCosmicBackend } from "../src/main/backend.ts";
 import { registerIpcHandlers } from "../src/main/ipc/handlers.ts";
 import { layoutSnapshot, NODE_HEIGHT, NODE_WIDTH } from "../src/renderer/src/components/architecture/layout.ts";
+import { extractNodeIdFromSvgElement, parseEdgeEndpoints } from "../src/renderer/src/components/architecture/MermaidDiagram.tsx";
 import { stageLabel } from "../src/renderer/src/components/architecture/stages.ts";
 import { toFriendlyError } from "../src/renderer/src/lib/errors.ts";
 import { AppError } from "../src/renderer/src/lib/api.ts";
@@ -194,5 +195,43 @@ describe("CodeCosmic Frontend Store, Graph Layout & User-Facing Copy", () => {
     expect(friendly.title).toContain("尚未配置 AI 模型");
     expect(friendly.detail ?? "").not.toMatch(/LLM|Prompt/i);
     expect(stageLabel("scanning")).toBe("正在读取项目文件");
+  });
+
+  it("extracts node ids and edge endpoints from Mermaid v12 ELK SVG element attributes", () => {
+    const validIds = new Set(["external_user", "src_api_routes", "src_api"]);
+    const makeEl = (attrs: Record<string, string>, classes: string[] = []) => ({
+      getAttribute: (name: string) => attrs[name] ?? null,
+      classList: classes as unknown as DOMTokenList,
+    });
+
+    expect(
+      extractNodeIdFromSvgElement(
+        makeEl({ id: "cc-diagram-1-flowchart-node_src_api_routes-0" }),
+        validIds,
+      ),
+    ).toBe("src_api_routes");
+    expect(
+      extractNodeIdFromSvgElement(
+        makeEl({ id: "cc-diagram-1-flowchart-node_src_api-1", "data-id": "node_src_api" }),
+        validIds,
+      ),
+    ).toBe("src_api");
+
+    expect(
+      parseEdgeEndpoints(
+        makeEl({
+          id: "cc-diagram-1-L_node_external_user_node_src_api_routes_0",
+          "data-id": "L_node_external_user_node_src_api_routes_0",
+        }),
+        validIds,
+      ),
+    ).toEqual({ from: "external_user", to: "src_api_routes" });
+
+    expect(
+      parseEdgeEndpoints(
+        makeEl({ id: "cc-diagram-1-L_node_external_user_node_src_api_routes_0" }),
+        validIds,
+      ),
+    ).toEqual({ from: "external_user", to: "src_api_routes" });
   });
 });

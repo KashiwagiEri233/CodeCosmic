@@ -68,6 +68,10 @@ export interface ArchitectureSnapshot {
   generatedAt: string;
   mode: "static" | "hybrid";
   explanation?: string;
+  /** GitDiagram-compatible compiled Mermaid flowchart definition (`flowchart TD` / `flowchart LR`). */
+  compiledDiagram?: string;
+  /** Distinct top/module directories scanned across the repository. */
+  scannedDirectories?: string[];
   groups?: GraphGroup[];
   nodes: GraphNode[];
   edges: GraphEdge[];
@@ -191,6 +195,8 @@ export interface AnalysisProgressEvent {
   status: AnalysisStage;
   message?: string;
   chunk?: string;
+  /** Accumulated explanation markdown streamed so far. */
+  explanationText?: string;
   progress?: number;
   snapshot?: ArchitectureSnapshot;
   error?: string;

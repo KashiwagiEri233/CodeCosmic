@@ -32,6 +32,7 @@ export interface AnalysisState {
   status: "idle" | "running" | "done" | "error";
   stage?: AnalysisStage;
   progress: number;
+  explanationText?: string;
   error?: FriendlyError;
   /** True when the last result is the basic directory-based diagram after a smart attempt failed. */
   fallback?: boolean;
@@ -715,6 +716,12 @@ export const useApp = create<AppState>((set, get) => {
           ...s.analysis,
           stage: event.status,
           progress: Math.max(s.analysis.progress, event.progress ?? s.analysis.progress),
+          explanationText:
+            event.explanationText !== undefined
+              ? event.explanationText
+              : event.chunk
+                ? `${s.analysis.explanationText ?? ""}${event.chunk}`
+                : s.analysis.explanationText,
         },
         snapshot: event.snapshot ?? s.snapshot,
       }));

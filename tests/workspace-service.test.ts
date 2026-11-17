@@ -198,4 +198,24 @@ describe("WorkspaceService & PersistenceService", () => {
       backend.dispose();
     }
   });
+
+  it("includes build/out/target/deep directories (>12 levels) in file tree and scan", async () => {
+    const dataDir = await makeTempDir("cc-data-");
+    const repoDir = await makeTempDir("cc-repo-");
+    const deepRel = "src/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o";
+    await mkdir(path.join(repoDir, deepRel), { recursive: true });
+    await writeFile(path.join(repoDir, deepRel, "DeepModule.ts"), "export const deep = 1;\n");
+    await mkdir(path.join(repoDir, "build/scripts"), { recursive: true });
+    await writeFile(path.join(repoDir, "build/scripts/package.ts"), "export const pkg = 1;\n");
+
+    const backend = new CodeCosmicBackend({ dataDir, inMemorySessions: true });
+    try {
+      const info = await backend.workspace.openWorkspace(repoDir);
+      const files = await backend.workspace.listFiles(info.workspaceId);
+      expect(files.some((f) => f.path === `${deepRel}/DeepModule.ts`)).toBe(true);
+      expect(files.some((f) => f.path === "build/scripts/package.ts")).toBe(true);
+    } finally {
+      backend.dispose();
+    }
+  });
 });

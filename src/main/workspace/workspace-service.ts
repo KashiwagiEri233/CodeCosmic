@@ -33,15 +33,17 @@ const IGNORED_DIRECTORIES = new Set([
   "node_modules",
   ".next",
   ".turbo",
+  ".nuxt",
+  ".svelte-kit",
+  ".parcel-cache",
   ".cache",
-  "dist",
-  "build",
-  "out",
-  "coverage",
+  ".tmp",
   "__pycache__",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".ruff_cache",
   ".venv",
   "venv",
-  "target",
 ]);
 
 const LANGUAGE_BY_EXTENSION: Record<string, string> = {
@@ -66,6 +68,15 @@ const LANGUAGE_BY_EXTENSION: Record<string, string> = {
   ".swift": "Swift",
   ".vue": "Vue",
   ".svelte": "Svelte",
+  ".dart": "Dart",
+  ".scala": "Scala",
+  ".ex": "Elixir",
+  ".exs": "Elixir",
+  ".lua": "Lua",
+  ".zig": "Zig",
+  ".sh": "Shell",
+  ".ps1": "PowerShell",
+  ".sql": "SQL",
 };
 
 interface FileMeta {
@@ -238,10 +249,13 @@ export class WorkspaceService {
     return { info: updated, pathTypes, blobs };
   }
 
-  async getFileTree(workspaceId: string, maxDepth = 12): Promise<FileTreeNode[]> {
+  async getFileTree(workspaceId: string, maxDepth = 32): Promise<FileTreeNode[]> {
     const { realRootPath } = this.getWorkspaceRecord(workspaceId);
     const limit = createLimiter(FS_SCAN_CONCURRENCY);
-    return this.buildTreeLevel(realRootPath, realRootPath, 0, maxDepth, limit);
+    const visitedDirs = new Set<string>([
+      process.platform === "win32" ? realRootPath.toLowerCase() : realRootPath,
+    ]);
+    return this.buildTreeLevel(realRootPath, realRootPath, 0, maxDepth, limit, visitedDirs);
   }
 
   async listFiles(workspaceId: string): Promise<Array<{ path: string; size: number; mtimeMs: number }>> {
@@ -496,6 +510,40 @@ export class WorkspaceService {
     }
   }
 
+  private async resolveSafeSymlinkTarget(
+    realRootPath: string,
+    fullPath: string,
+    visitedDirs: Set<string>,
+  ): Promise<{ isDir: boolean; isFile: boolean; size: number; mtimeMs: number; key: string } | null> {
+    try {
+      const targetReal = await realpath(fullPath);
+      const normRoot = process.platform === "win32" ? realRootPath.toLowerCase() : realRootPath;
+      const normTarget = process.platform === "win32" ? targetReal.toLowerCase() : targetReal;
+      const rootWithSep = normRoot.endsWith(path.sep) ? normRoot : `${normRoot}${path.sep}`;
+      if (normTarget !== normRoot && !normTarget.startsWith(rootWithSep)) {
+        return null;
+      }
+      const targetStat = await stat(targetReal);
+      if (targetStat.isDirectory()) {
+        if (visitedDirs.has(normTarget)) return null;
+        visitedDirs.add(normTarget);
+        return { isDir: true, isFile: false, size: 0, mtimeMs: 0, key: normTarget };
+      }
+      if (targetStat.isFile()) {
+        return {
+          isDir: false,
+          isFile: true,
+          size: targetStat.size,
+          mtimeMs: targetStat.mtimeMs,
+          key: normTarget,
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   private async scanFilesAndTypes(realRootPath: string): Promise<{
     files: Array<{ path: string; size: number; mtimeMs: number }>;
     pathTypes: Map<string, "blob" | "tree">;
@@ -505,19 +553,43 @@ export class WorkspaceService {
     const pathTypes = new Map<string, "blob" | "tree">();
     const blobs = new Map<string, FileMeta>();
     const limit = createLimiter(FS_SCAN_CONCURRENCY);
+    const visitedDirs = new Set<string>([
+      process.platform === "win32" ? realRootPath.toLowerCase() : realRootPath,
+    ]);
 
     const walk = async (dir: string): Promise<void> => {
-      const entries = await limit(() => readdir(dir, { withFileTypes: true }));
+      const entries = await limit(() => readdir(dir, { withFileTypes: true }).catch(() => []));
       await Promise.all(
         entries.map(async (entry) => {
-          if (IGNORED_DIRECTORIES.has(entry.name) || entry.isSymbolicLink()) return;
+          if (IGNORED_DIRECTORIES.has(entry.name)) return;
           const full = path.join(dir, entry.name);
           const rel = toPosixRelativePath(realRootPath, full);
+
+          if (entry.isSymbolicLink()) {
+            const target = await limit(() =>
+              this.resolveSafeSymlinkTarget(realRootPath, full, visitedDirs),
+            );
+            if (!target) return;
+            if (target.isDir) {
+              pathTypes.set(rel, "tree");
+              await walk(full);
+            } else if (target.isFile) {
+              const meta = { size: target.size, mtimeMs: target.mtimeMs };
+              pathTypes.set(rel, "blob");
+              blobs.set(rel, meta);
+              files.push({ path: rel, ...meta });
+            }
+            return;
+          }
+
           if (entry.isDirectory()) {
+            const key = process.platform === "win32" ? full.toLowerCase() : full;
+            visitedDirs.add(key);
             pathTypes.set(rel, "tree");
             await walk(full);
           } else if (entry.isFile()) {
-            const fileStat = await limit(() => stat(full));
+            const fileStat = await limit(() => stat(full).catch(() => null));
+            if (!fileStat) return;
             const meta = { size: fileStat.size, mtimeMs: fileStat.mtimeMs };
             pathTypes.set(rel, "blob");
             blobs.set(rel, meta);
@@ -538,9 +610,10 @@ export class WorkspaceService {
     depth: number,
     maxDepth: number,
     limit: <T>(fn: () => Promise<T>) => Promise<T>,
+    visitedDirs: Set<string>,
   ): Promise<FileTreeNode[]> {
     if (depth > maxDepth) return [];
-    const entries = await limit(() => readdir(dir, { withFileTypes: true }));
+    const entries = await limit(() => readdir(dir, { withFileTypes: true }).catch(() => []));
     const sorted = [...entries].sort((a, b) => {
       if (a.isDirectory() !== b.isDirectory()) {
         return a.isDirectory() ? -1 : 1;
@@ -550,23 +623,51 @@ export class WorkspaceService {
 
     const nodes = await Promise.all(
       sorted.map(async (entry): Promise<FileTreeNode | null> => {
-        if (IGNORED_DIRECTORIES.has(entry.name) || entry.isSymbolicLink()) return null;
+        if (IGNORED_DIRECTORIES.has(entry.name)) return null;
         const full = path.join(dir, entry.name);
         const rel = toPosixRelativePath(realRootPath, full);
 
+        if (entry.isSymbolicLink()) {
+          const target = await limit(() =>
+            this.resolveSafeSymlinkTarget(realRootPath, full, visitedDirs),
+          );
+          if (!target) return null;
+          if (target.isDir) {
+            return {
+              name: entry.name,
+              path: rel,
+              type: "directory",
+              children:
+                depth < maxDepth
+                  ? await this.buildTreeLevel(realRootPath, full, depth + 1, maxDepth, limit, visitedDirs)
+                  : [],
+            };
+          }
+          return {
+            name: entry.name,
+            path: rel,
+            type: "file",
+            size: target.size,
+            extension: path.extname(entry.name).toLowerCase() || undefined,
+          };
+        }
+
         if (entry.isDirectory()) {
+          const key = process.platform === "win32" ? full.toLowerCase() : full;
+          visitedDirs.add(key);
           return {
             name: entry.name,
             path: rel,
             type: "directory",
             children:
               depth < maxDepth
-                ? await this.buildTreeLevel(realRootPath, full, depth + 1, maxDepth, limit)
+                ? await this.buildTreeLevel(realRootPath, full, depth + 1, maxDepth, limit, visitedDirs)
                 : [],
           };
         }
         if (entry.isFile()) {
-          const info = await limit(() => stat(full));
+          const info = await limit(() => stat(full).catch(() => null));
+          if (!info) return null;
           return {
             name: entry.name,
             path: rel,

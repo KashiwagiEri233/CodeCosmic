@@ -1,22 +1,13 @@
+import { compileDiagramGraph, snapshotToDiagramGraph } from "@shared/diagram-compiler";
 import type { GraphNode, SourceLocation } from "@shared/graph";
-import {
-  Background,
-  BackgroundVariant,
-  Controls,
-  MarkerType,
-  MiniMap,
-  ReactFlow,
-  ReactFlowProvider,
-  useReactFlow,
-  type Edge,
-  type OnNodesChange,
-} from "@xyflow/react";
 import {
   AlertTriangle,
   ArrowDownUp,
   ArrowLeftRight,
   CheckCircle2,
+  Download,
   FileCode,
+  FileText,
   HelpCircle,
   Loader2,
   Maximize2,
@@ -29,41 +20,16 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { basename } from "../../lib/paths";
 import { useApp } from "../../store/app";
-import {
-  ArchNode,
-  GroupBox,
-  KIND_META,
-  type ArchFlowNode,
-  type GroupFlowNode,
-  type NodeVisualState,
-} from "./ArchNode";
-import {
-  GROUP_HEADER,
-  GROUP_PADDING,
-  NODE_HEIGHT,
-  NODE_WIDTH,
-  layoutSnapshot,
-  type XY,
-} from "./layout";
+import { KIND_META } from "./ArchNode";
+import { CardDiagram, type CardDiagramHandle } from "./CardDiagram";
+import { DiagramReadoutPanel } from "./DiagramReadoutPanel";
+import { MermaidDiagram, type MermaidDiagramHandle } from "./MermaidDiagram";
+import { exportDiagramPng, exportDiagramSvg } from "./mermaid-helpers";
 import { NodeDetails } from "./NodeDetails";
 import { ANALYSIS_STEPS, stageLabel } from "./stages";
 
-const NODE_TYPES = {
-  arch: ArchNode,
-  "group-box": GroupBox,
-};
-
-type FlowNodeUnion = ArchFlowNode | GroupFlowNode;
-
 export function ArchitectureView({ visible }: { visible: boolean }) {
-  return (
-    <ReactFlowProvider>
-      <ArchitectureCanvas visible={visible} />
-    </ReactFlowProvider>
-  );
-}
-
-function ArchitectureCanvas({ visible }: { visible: boolean }) {
+  const workspace = useApp((s) => s.workspace);
   const snapshot = useApp((s) => s.snapshot);
   const analysis = useApp((s) => s.analysis);
   const graphStale = useApp((s) => s.graphStale);
@@ -78,50 +44,16 @@ function ArchitectureCanvas({ visible }: { visible: boolean }) {
   const cancelAnalysis = useApp((s) => s.cancelAnalysis);
   const openFile = useApp((s) => s.openFile);
   const openSettings = useApp((s) => s.openSettings);
+  const pushToast = useApp((s) => s.pushToast);
 
-  const reactFlow = useReactFlow<FlowNodeUnion, Edge>();
-  const [positions, setPositions] = useState<Record<string, XY>>({});
+  const diagramHandleRef = useRef<MermaidDiagramHandle>(null);
+  const cardHandleRef = useRef<CardDiagramHandle>(null);
+  const [diagramMode, setDiagramMode] = useState<"mermaid" | "card">("mermaid");
   const [searchQuery, setSearchQuery] = useState("");
   const [showLegend, setShowLegend] = useState(false);
   const [showOverview, setShowOverview] = useState(true);
   const [pickerNode, setPickerNode] = useState<GraphNode | null>(null);
   const pickerRef = useRef<HTMLDialogElement>(null);
-  const lastLayoutKey = useRef("");
-
-  // Recompute node positions when snapshot or layout direction changes.
-  useEffect(() => {
-    if (!snapshot) {
-      setPositions({});
-      lastLayoutKey.current = "";
-      return;
-    }
-    const key = `${snapshot.workspaceId}:${snapshot.revision}:${snapshot.generatedAt}:${layoutDirection}`;
-    if (lastLayoutKey.current === key) return;
-    lastLayoutKey.current = key;
-    const next = layoutSnapshot(snapshot, layoutDirection);
-    setPositions(next);
-    const timer = window.setTimeout(() => {
-      void reactFlow.fitView({ padding: 0.16, duration: 260 });
-    }, 50);
-    return () => window.clearTimeout(timer);
-  }, [snapshot, layoutDirection, reactFlow]);
-
-  // Refit when switching back to the Architecture tab if needed.
-  useEffect(() => {
-    if (!visible || !snapshot) return;
-    const timer = window.setTimeout(() => {
-      if (focusRequest) {
-        const pos = positions[focusRequest.nodeId];
-        if (pos) {
-          void reactFlow.setCenter(pos.x + NODE_WIDTH / 2, pos.y + NODE_HEIGHT / 2, {
-            zoom: 1.05,
-            duration: 320,
-          });
-        }
-      }
-    }, 40);
-    return () => window.clearTimeout(timer);
-  }, [visible, focusRequest, positions, reactFlow, snapshot]);
 
   // Manage file picker modal dialog for nodes with multiple source locations.
   useEffect(() => {
@@ -149,200 +81,46 @@ function ArchitectureCanvas({ visible }: { visible: boolean }) {
     [openFile],
   );
 
-  const handleNodesChange: OnNodesChange<FlowNodeUnion> = useCallback((changes) => {
-    setPositions((prev) => {
-      let mutated = false;
-      const next = { ...prev };
-      for (const ch of changes) {
-        if (ch.type === "position" && ch.position && !ch.id.startsWith("group:")) {
-          next[ch.id] = ch.position;
-          mutated = true;
-        }
-      }
-      return mutated ? next : prev;
-    });
-  }, []);
-
-  const resetLayout = useCallback(() => {
-    if (!snapshot) return;
-    setPositions(layoutSnapshot(snapshot, layoutDirection));
-    window.setTimeout(() => {
-      void reactFlow.fitView({ padding: 0.16, duration: 260 });
-    }, 30);
-  }, [snapshot, layoutDirection, reactFlow]);
-
-  // Determine visual states for nodes & edges based on selection, Agent highlights, and search filter.
-  const { flowNodes, flowEdges } = useMemo(() => {
-    if (!snapshot) return { flowNodes: [] as FlowNodeUnion[], flowEdges: [] as Edge[] };
-
-    const highlightedNodes = new Set(highlight.nodeIds);
-    const highlightedEdges = new Set(highlight.edgeIds);
-    const hasHighlight = highlightedNodes.size > 0 || highlightedEdges.size > 0;
-    const q = searchQuery.trim().toLowerCase();
-
-    const connectedNodes = new Set<string>();
-    const connectedEdges = new Set<string>();
-    if (selectedNodeId) {
-      connectedNodes.add(selectedNodeId);
-      for (const edge of snapshot.edges) {
-        if (edge.source === selectedNodeId || edge.target === selectedNodeId) {
-          connectedEdges.add(edge.id);
-          connectedNodes.add(edge.source);
-          connectedNodes.add(edge.target);
-        }
-      }
+  const chartSource = useMemo(() => {
+    if (!snapshot) return "";
+    const dir = layoutDirection === "LR" ? "LR" : "TD";
+    if (dir === "TD" && snapshot.compiledDiagram) {
+      return snapshot.compiledDiagram;
     }
-    if (hasHighlight) {
-      for (const edge of snapshot.edges) {
-        if (highlightedEdges.has(edge.id)) {
-          highlightedNodes.add(edge.source);
-          highlightedNodes.add(edge.target);
-        }
-      }
-    }
-
-    const matchesQuery = (node: GraphNode) => {
-      if (!q) return true;
-      return (
-        node.label.toLowerCase().includes(q) ||
-        (node.summary?.toLowerCase().includes(q) ?? false) ||
-        (node.path?.toLowerCase().includes(q) ?? false) ||
-        node.locations.some((l) => l.path.toLowerCase().includes(q))
-      );
-    };
-
-    const groupBoxes: GroupFlowNode[] = [];
-    for (const group of snapshot.groups ?? []) {
-      const members = snapshot.nodes.filter((n) => n.groupId === group.id && positions[n.id]);
-      if (members.length === 0) continue;
-      let minX = Infinity;
-      let minY = Infinity;
-      let maxX = -Infinity;
-      let maxY = -Infinity;
-      for (const m of members) {
-        const p = positions[m.id]!;
-        minX = Math.min(minX, p.x);
-        minY = Math.min(minY, p.y);
-        maxX = Math.max(maxX, p.x + NODE_WIDTH);
-        maxY = Math.max(maxY, p.y + NODE_HEIGHT);
-      }
-      const anyActive = members.some(
-        (m) =>
-          matchesQuery(m) &&
-          (!selectedNodeId || connectedNodes.has(m.id)) &&
-          (!hasHighlight || highlightedNodes.has(m.id)),
-      );
-      groupBoxes.push({
-        id: `group:${group.id}`,
-        type: "group-box",
-        position: { x: minX - GROUP_PADDING, y: minY - GROUP_PADDING - GROUP_HEADER },
-        style: {
-          width: maxX - minX + GROUP_PADDING * 2,
-          height: maxY - minY + GROUP_PADDING * 2 + GROUP_HEADER,
-          zIndex: 0,
-          pointerEvents: "none",
-        },
-        selectable: false,
-        draggable: false,
-        focusable: false,
-        data: {
-          label: group.label,
-          summary: group.summary,
-          dimmed: (Boolean(selectedNodeId) || hasHighlight || Boolean(q)) && !anyActive,
-        },
-      });
-    }
-
-    const archNodes: ArchFlowNode[] = snapshot.nodes.map((node) => {
-      const pos = positions[node.id] ?? { x: 0, y: 0 };
-      const isSelected = node.id === selectedNodeId;
-      const isHighlighted = highlightedNodes.has(node.id);
-      const inSearch = matchesQuery(node);
-
-      let state: NodeVisualState = "normal";
-      if (isSelected) {
-        state = "selected";
-      } else if (!inSearch) {
-        state = "dimmed";
-      } else if (selectedNodeId) {
-        state = connectedNodes.has(node.id) ? "related" : "dimmed";
-      } else if (hasHighlight) {
-        state = isHighlighted ? "related" : "dimmed";
-      }
-
-      return {
-        id: node.id,
-        type: "arch",
-        position: pos,
-        style: { width: NODE_WIDTH, height: NODE_HEIGHT, zIndex: isSelected ? 4 : 2 },
-        selected: isSelected,
-        data: {
-          node,
-          state,
-          highlighted: isHighlighted,
-          direction: layoutDirection,
-          fileCount: node.locations.length,
-        },
-      };
+    return compileDiagramGraph({
+      graph: snapshotToDiagramGraph(snapshot),
+      direction: dir,
     });
-
-    const edges: Edge[] = snapshot.edges.map((edge) => {
-      const isConnected = connectedEdges.has(edge.id);
-      const isHighlighted =
-        highlightedEdges.has(edge.id) ||
-        (highlightedNodes.has(edge.source) && highlightedNodes.has(edge.target));
-      const active = isConnected || isHighlighted;
-      const dimmed =
-        (Boolean(selectedNodeId) && !isConnected) || (hasHighlight && !isHighlighted);
-      const dashed = edge.style === "dashed" || edge.confidence === "inferred";
-      const stroke = active ? "#5B5BF6" : dimmed ? "#CBD5E1" : dashed ? "#94A3B8" : "#64748B";
-      const label =
-        edge.label && !/^(imports|calls|contains|inferred)$/i.test(edge.label) ? edge.label : undefined;
-
-      return {
-        id: edge.id,
-        source: edge.source,
-        target: edge.target,
-        type: "smoothstep",
-        animated: isHighlighted,
-        label,
-        style: {
-          stroke,
-          strokeWidth: active ? 2.2 : 1.5,
-          strokeDasharray: dashed ? "6 4" : undefined,
-          opacity: dimmed ? 0.35 : 0.92,
-        },
-        labelStyle: {
-          fill: active ? "#3730A3" : "#475569",
-          fontSize: 11,
-          fontWeight: active ? 600 : 500,
-        },
-        labelBgStyle: {
-          fill: "#FFFFFF",
-          fillOpacity: 0.92,
-          stroke: "#E2E8F0",
-          strokeWidth: 1,
-        },
-        labelBgPadding: [6, 3] as [number, number],
-        labelBgBorderRadius: 6,
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          color: stroke,
-          width: 16,
-          height: 16,
-        },
-      };
-    });
-
-    return { flowNodes: [...groupBoxes, ...archNodes], flowEdges: edges };
-  }, [snapshot, positions, selectedNodeId, highlight, searchQuery, layoutDirection]);
+  }, [snapshot, layoutDirection]);
 
   const selectedNode = useMemo(
     () => snapshot?.nodes.find((n) => n.id === selectedNodeId) ?? null,
     [snapshot, selectedNodeId],
   );
 
-  // Loading state when no snapshot exists yet
+  const handleExportPng = useCallback(async () => {
+    const svg = diagramHandleRef.current?.getSvgElement();
+    if (!svg) return;
+    try {
+      const name = `${workspace?.name || "architecture"}-diagram.png`;
+      await exportDiagramPng(svg, name);
+    } catch (error) {
+      pushToast({
+        kind: "error",
+        title: "导出 PNG 失败",
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }, [workspace?.name, pushToast]);
+
+  const handleExportSvg = useCallback(() => {
+    const svg = diagramHandleRef.current?.getSvgElement();
+    if (!svg) return;
+    const name = `${workspace?.name || "architecture"}-diagram.svg`;
+    exportDiagramSvg(svg, name);
+  }, [workspace?.name]);
+
+  // Loading state when no snapshot exists yet (with live overview streaming)
   if (!snapshot && analysis.status === "running") {
     const activeIdx = ANALYSIS_STEPS.findIndex((s) =>
       analysis.stage ? s.stages.includes(analysis.stage) : false,
@@ -357,23 +135,47 @@ function ArchitectureCanvas({ visible }: { visible: boolean }) {
               <p>正在为你梳理项目的模块结构与依赖关系，请稍候…</p>
             </div>
           </div>
-          <div className="progress-track" role="progressbar" aria-valuenow={Math.round(analysis.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-            <div className="progress-fill" style={{ width: `${Math.max(6, Math.round(analysis.progress * 100))}%` }} />
+          <div
+            className="progress-track"
+            role="progressbar"
+            aria-valuenow={Math.round(analysis.progress * 100)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className="progress-fill"
+              style={{ width: `${Math.max(6, Math.round(analysis.progress * 100))}%` }}
+            />
           </div>
           <ol className="progress-steps">
             {ANALYSIS_STEPS.map((step, idx) => {
               const done = activeIdx > idx;
               const current = activeIdx === idx || (activeIdx === -1 && idx === 0);
               return (
-                <li key={step.label} className={`progress-step${done ? " is-done" : current ? " is-current" : ""}`}>
+                <li
+                  key={step.label}
+                  className={`progress-step${done ? " is-done" : current ? " is-current" : ""}`}
+                >
                   <span className="progress-dot">
-                    {done ? <CheckCircle2 size={14} /> : current ? <Loader2 size={14} className="spin" /> : idx + 1}
+                    {done ? (
+                      <CheckCircle2 size={14} />
+                    ) : current ? (
+                      <Loader2 size={14} className="spin" />
+                    ) : (
+                      idx + 1
+                    )}
                   </span>
                   <span>{step.label}</span>
                 </li>
               );
             })}
           </ol>
+          {analysis.explanationText && (
+            <div className="arch-progress-stream" aria-label="实时架构梳理">
+              <div className="arch-progress-stream-label">实时梳理结果</div>
+              <div className="arch-progress-stream-body">{analysis.explanationText}</div>
+            </div>
+          )}
           <div className="arch-progress-actions">
             <button type="button" className="button is-small" onClick={() => void cancelAnalysis()}>
               取消
@@ -393,7 +195,11 @@ function ArchitectureCanvas({ visible }: { visible: boolean }) {
           <h2>{analysis.error?.title ?? "架构分析未能完成"}</h2>
           {analysis.error?.detail && <p className="arch-error-detail">{analysis.error.detail}</p>}
           <div className="arch-error-actions">
-            <button type="button" className="button is-primary" onClick={() => void runAnalysis({ force: true })}>
+            <button
+              type="button"
+              className="button is-primary"
+              onClick={() => void runAnalysis({ force: true })}
+            >
               <RefreshCw size={14} /> 重试
             </button>
             {analysis.error?.needsSettings && (
@@ -413,7 +219,11 @@ function ArchitectureCanvas({ visible }: { visible: boolean }) {
         <div className="arch-error-card">
           <h2>尚未生成架构图</h2>
           <p className="arch-error-detail">点击下方按钮开始分析当前项目的模块结构。</p>
-          <button type="button" className="button is-primary" onClick={() => void runAnalysis({ force: true })}>
+          <button
+            type="button"
+            className="button is-primary"
+            onClick={() => void runAnalysis({ force: true })}
+          >
             <RefreshCw size={14} /> 开始分析
           </button>
         </div>
@@ -438,7 +248,12 @@ function ArchitectureCanvas({ visible }: { visible: boolean }) {
               onChange={(e) => setSearchQuery(e.target.value)}
             />
             {searchQuery && (
-              <button type="button" className="icon-button is-tiny" aria-label="清除查找" onClick={() => setSearchQuery("")}>
+              <button
+                type="button"
+                className="icon-button is-tiny"
+                aria-label="清除查找"
+                onClick={() => setSearchQuery("")}
+              >
                 <X size={12} />
               </button>
             )}
@@ -469,28 +284,75 @@ function ArchitectureCanvas({ visible }: { visible: boolean }) {
         </div>
 
         <div className="arch-toolbar-right">
-          {snapshot.explanation && (
+          <div className="arch-view-switch" role="group" aria-label="架构图视图模式">
             <button
               type="button"
-              className={`chip-button${showOverview ? " is-active" : ""}`}
-              aria-pressed={showOverview}
-              onClick={() => setShowOverview((v) => !v)}
+              className={`arch-view-switch-btn${diagramMode === "mermaid" ? " is-active" : ""}`}
+              aria-pressed={diagramMode === "mermaid"}
+              onClick={() => setDiagramMode("mermaid")}
+              title="查看系统结构流程图"
             >
-              架构概述
+              流程图
             </button>
-          )}
+            <button
+              type="button"
+              className={`arch-view-switch-btn${diagramMode === "card" ? " is-active" : ""}`}
+              aria-pressed={diagramMode === "card"}
+              onClick={() => setDiagramMode("card")}
+              title="查看模块卡片依赖图"
+            >
+              卡片图
+            </button>
+          </div>
+          <button
+            type="button"
+            className={`chip-button${showOverview ? " is-active" : ""}`}
+            aria-pressed={showOverview}
+            onClick={() => setShowOverview((v) => !v)}
+          >
+            <FileText size={13} /> 架构概述
+          </button>
           <button
             type="button"
             className="chip-button"
             onClick={() => setLayoutDirection(layoutDirection === "LR" ? "TB" : "LR")}
-            title={layoutDirection === "LR" ? "切换为纵向布局" : "切换为横向布局"}
+            title={layoutDirection === "LR" ? "切换为纵向架构图" : "切换为横向架构图"}
           >
             {layoutDirection === "LR" ? <ArrowLeftRight size={13} /> : <ArrowDownUp size={13} />}
             {layoutDirection === "LR" ? "横向" : "纵向"}
           </button>
-          <button type="button" className="chip-button" onClick={resetLayout} title="重置视图与节点位置">
+          <button
+            type="button"
+            className="chip-button"
+            onClick={() =>
+              diagramMode === "mermaid"
+                ? diagramHandleRef.current?.fit()
+                : cardHandleRef.current?.resetLayout()
+            }
+            title="重置视图缩放与居中"
+          >
             <Maximize2 size={13} /> 重置视图
           </button>
+          {diagramMode === "mermaid" && (
+            <>
+              <button
+                type="button"
+                className="chip-button"
+                onClick={() => void handleExportPng()}
+                title="导出为 PNG 图片"
+              >
+                <Download size={13} /> PNG
+              </button>
+              <button
+                type="button"
+                className="chip-button"
+                onClick={handleExportSvg}
+                title="导出为 SVG 矢量图"
+              >
+                SVG
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="chip-button"
@@ -511,48 +373,49 @@ function ArchitectureCanvas({ visible }: { visible: boolean }) {
         </div>
       </div>
 
-      {/* Main canvas + details */}
+      {/* Main stage: Readout drawer + Interactive Diagram + Node Details */}
       <div className="arch-stage">
-        <div className="arch-canvas">
-          {snapshot.explanation && showOverview && (
-            <div className="arch-overview-card">
-              <div className="arch-overview-header">
-                <span>项目架构概述</span>
-                <button
-                  type="button"
-                  className="icon-button is-tiny"
-                  aria-label="收起概述"
-                  onClick={() => setShowOverview(false)}
-                >
-                  <X size={13} />
-                </button>
-              </div>
-              <p>{snapshot.explanation}</p>
-            </div>
-          )}
+        {showOverview && (
+          <DiagramReadoutPanel
+            snapshot={snapshot}
+            streamingText={analysis.explanationText}
+            isStreaming={analysis.status === "running"}
+            onSelectNode={(id) => selectNode(id)}
+            onOpenFile={(filePath, range) => void openFile(filePath, range)}
+            onClose={() => setShowOverview(false)}
+          />
+        )}
 
+        <div className="arch-canvas">
           {showLegend && (
             <div className="arch-legend" role="region" aria-label="架构图图例">
               <div className="arch-legend-title">
                 <span>节点与连线图例</span>
-                <button type="button" className="icon-button is-tiny" aria-label="关闭图例" onClick={() => setShowLegend(false)}>
+                <button
+                  type="button"
+                  className="icon-button is-tiny"
+                  aria-label="关闭图例"
+                  onClick={() => setShowLegend(false)}
+                >
                   <X size={12} />
                 </button>
               </div>
               <div className="arch-legend-grid">
-                {(Object.entries(KIND_META) as Array<[keyof typeof KIND_META, (typeof KIND_META)[keyof typeof KIND_META]]>).map(
-                  ([key, meta]) => {
-                    const Icon = meta.icon;
-                    return (
-                      <div key={key} className="legend-row">
-                        <span className={`legend-swatch tone-${meta.tone}`}>
-                          <Icon size={13} />
-                        </span>
-                        <span>{meta.label}</span>
-                      </div>
-                    );
-                  },
-                )}
+                {(
+                  Object.entries(KIND_META) as Array<
+                    [keyof typeof KIND_META, (typeof KIND_META)[keyof typeof KIND_META]]
+                  >
+                ).map(([key, meta]) => {
+                  const Icon = meta.icon;
+                  return (
+                    <div key={key} className="legend-row">
+                      <span className={`legend-swatch tone-${meta.tone}`}>
+                        <Icon size={13} />
+                      </span>
+                      <span>{meta.label}</span>
+                    </div>
+                  );
+                })}
               </div>
               <div className="arch-legend-edges">
                 <div className="legend-row">
@@ -561,49 +424,42 @@ function ArchitectureCanvas({ visible }: { visible: boolean }) {
                 </div>
                 <div className="legend-row">
                   <span className="legend-line is-dashed" />
-                  <span>虚线：间接或推断关联</span>
+                  <span>虚线：入口触发或推断关联</span>
                 </div>
               </div>
-              <div className="arch-legend-tip">单击模块查看职责 · 双击模块直接打开源码</div>
+              <div className="arch-legend-tip">单击模块查看详情 · 双击模块直接打开源码</div>
             </div>
           )}
 
-          <ReactFlow
-            nodes={flowNodes}
-            edges={flowEdges}
-            nodeTypes={NODE_TYPES}
-            onNodesChange={handleNodesChange}
-            onNodeClick={(_event, node) => {
-              if (node.type === "arch") selectNode(node.id);
-            }}
-            onNodeDoubleClick={(_event, node) => {
-              if (node.type === "arch") {
-                selectNode(node.id);
-                handleOpenSource(node.data.node);
-              }
-            }}
-            onPaneClick={() => selectNode(null)}
-            fitView
-            fitViewOptions={{ padding: 0.16 }}
-            minZoom={0.2}
-            maxZoom={2}
-            nodesConnectable={false}
-            elementsSelectable
-            proOptions={{ hideAttribution: true }}
-          >
-            <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="#CBD5E1" />
-            <Controls showInteractive={false} position="bottom-left" />
-            <MiniMap
-              position="bottom-right"
-              pannable
-              zoomable
-              nodeColor={(n) => {
-                if (n.type === "group-box") return "#EEF2FF";
-                return n.id === selectedNodeId ? "#5B5BF6" : "#94A3B8";
-              }}
-              maskColor="rgba(241, 245, 249, 0.72)"
+          {diagramMode === "mermaid" ? (
+            <MermaidDiagram
+              ref={diagramHandleRef}
+              chart={chartSource}
+              snapshot={snapshot}
+              visible={visible}
+              selectedNodeId={selectedNodeId}
+              highlightNodeIds={highlight.nodeIds}
+              highlightEdgeIds={highlight.edgeIds}
+              searchQuery={searchQuery}
+              focusRequest={focusRequest}
+              onSelectNode={(id) => selectNode(id)}
+              onDoubleClickNode={handleOpenSource}
             />
-          </ReactFlow>
+          ) : (
+            <CardDiagram
+              ref={cardHandleRef}
+              snapshot={snapshot}
+              visible={visible}
+              selectedNodeId={selectedNodeId}
+              highlightNodeIds={highlight.nodeIds}
+              highlightEdgeIds={highlight.edgeIds}
+              searchQuery={searchQuery}
+              focusRequest={focusRequest}
+              layoutDirection={layoutDirection}
+              onSelectNode={(id) => selectNode(id)}
+              onDoubleClickNode={handleOpenSource}
+            />
+          )}
         </div>
 
         {selectedNode && (
