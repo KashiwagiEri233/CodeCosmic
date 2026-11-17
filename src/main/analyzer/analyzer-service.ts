@@ -104,7 +104,8 @@ export class AnalyzerService {
     const { workspaceId, forceRefresh = false, useLlm = "auto" } = options;
     const sessionId = randomUUID();
     const record = this.workspaceService.getWorkspaceRecord(workspaceId);
-    const info = await this.workspaceService.getWorkspaceInfo(workspaceId);
+    const scan = await this.workspaceService.scanWorkspace(workspaceId);
+    const info = scan.info;
 
     const controller = new AbortController();
     if (options.signal) {
@@ -169,7 +170,7 @@ export class AnalyzerService {
         progress: 0.25,
       });
 
-      const repoData = await this.collectLocalRepoData(record.realRootPath, workspaceId);
+      const repoData = await this.collectLocalRepoData(record.realRootPath, scan);
       const context = prepareRepositoryContext(repoData);
       const sourceContext = await buildLocalSourceContext({
         realRootPath: record.realRootPath,
@@ -257,9 +258,9 @@ export class AnalyzerService {
 
   private async collectLocalRepoData(
     realRootPath: string,
-    workspaceId: string,
+    scan: Awaited<ReturnType<WorkspaceService["scanWorkspace"]>>,
   ): Promise<LocalRepoData> {
-    const { pathTypes, blobs } = await this.workspaceService.listPathTypes(workspaceId);
+    const { pathTypes, blobs } = scan;
     const allPaths = [...pathTypes.keys()].sort();
     const readmePath = allPaths.find((p) => /^readme(?:\.[a-z0-9]+)?$/i.test(p));
     let readme = "";

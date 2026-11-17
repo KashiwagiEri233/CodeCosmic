@@ -18,7 +18,8 @@ export function ConfirmDialog() {
       ref={ref}
       className="dialog confirm-dialog"
       aria-labelledby="confirm-title"
-      onClose={() => {
+      onClose={(e) => {
+        e.currentTarget.returnValue = "";
         if (useApp.getState().confirmRequest) resolve("cancel");
       }}
     >

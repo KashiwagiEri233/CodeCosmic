@@ -45,7 +45,7 @@ export class AppError extends Error {
 }
 
 function bridge(): Bridge {
-  const b = window.codecosmic;
+  const b = typeof window !== "undefined" ? window.codecosmic : undefined;
   if (!b) {
     throw new AppError("桌面服务不可用，请在 CodeCosmic 应用中打开。", "BRIDGE_UNAVAILABLE");
   }
@@ -58,7 +58,8 @@ async function call<T>(channel: string, payload?: unknown): Promise<T> {
   throw new AppError(envelope.error.message, envelope.error.code, envelope.error.name);
 }
 
-export const platform = window.codecosmic?.platform ?? "web";
+export const platform =
+  typeof window !== "undefined" ? (window.codecosmic?.platform ?? "web") : "web";
 
 export const api = {
   selectFolder: () => call<string | null>(APP_CHANNELS.SELECT_FOLDER),
@@ -106,9 +107,15 @@ export const api = {
     }),
 
   onAnalysisProgress: (listener: (event: AnalysisProgressEvent) => void) =>
-    window.codecosmic?.on(IPC_CHANNELS.ANALYZER_PROGRESS_EVENT, (p) => listener(p as AnalysisProgressEvent)) ??
-    (() => undefined),
+    (typeof window !== "undefined"
+      ? window.codecosmic?.on(IPC_CHANNELS.ANALYZER_PROGRESS_EVENT, (p) =>
+          listener(p as AnalysisProgressEvent),
+        )
+      : undefined) ?? (() => undefined),
   onAgentEvent: (listener: (event: AgentStreamEvent) => void) =>
-    window.codecosmic?.on(IPC_CHANNELS.AGENT_STREAM_EVENT, (p) => listener(p as AgentStreamEvent)) ??
-    (() => undefined),
+    (typeof window !== "undefined"
+      ? window.codecosmic?.on(IPC_CHANNELS.AGENT_STREAM_EVENT, (p) =>
+          listener(p as AgentStreamEvent),
+        )
+      : undefined) ?? (() => undefined),
 };

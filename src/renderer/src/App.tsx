@@ -6,7 +6,7 @@ import { Resizer } from "./components/layout/Resizer";
 import { StatusBar } from "./components/layout/StatusBar";
 import { TitleBar } from "./components/layout/TitleBar";
 import { Toasts } from "./components/layout/Toasts";
-import { EditorArea } from "./components/editor/EditorArea";
+import { EditorArea, preloadCodeEditor } from "./components/editor/EditorArea";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
 import { Welcome } from "./components/welcome/Welcome";
@@ -28,7 +28,9 @@ export function App() {
     void useApp.getState().init();
     const offAnalysis = api.onAnalysisProgress((e) => useApp.getState().handleAnalysisEvent(e));
     const offAgent = api.onAgentEvent((e) => useApp.getState().handleAgentEvent(e));
+    const timer = window.setTimeout(() => void preloadCodeEditor(), 250);
     return () => {
+      window.clearTimeout(timer);
       offAnalysis();
       offAgent();
     };

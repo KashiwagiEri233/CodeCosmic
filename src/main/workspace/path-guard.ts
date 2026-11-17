@@ -50,7 +50,11 @@ export function toPosixRelativePath(workspaceRootReal: string, absolutePath: str
 export async function assertInsideWorkspace(
   workspaceRoot: string,
   targetPath: string,
-  options: { allowRoot?: boolean; logger?: SecurityLogger } = {},
+  options: {
+    allowRoot?: boolean;
+    logger?: SecurityLogger;
+    workspaceRootReal?: string;
+  } = {},
 ): Promise<{ absolutePath: string; relativePath: string; workspaceRootReal: string }> {
   const logger = options.logger ?? defaultLogger;
 
@@ -65,7 +69,7 @@ export async function assertInsideWorkspace(
     throw new WorkspaceSecurityError("Path contains invalid NUL byte.", targetPath);
   }
 
-  const workspaceRootReal = await realpath(workspaceRoot);
+  const workspaceRootReal = options.workspaceRootReal ?? (await realpath(workspaceRoot));
   const cleaned = targetPath.trim().replace(/^@/, "");
   const resolvedCandidate = path.isAbsolute(cleaned)
     ? path.resolve(cleaned)
@@ -85,30 +89,48 @@ export async function assertInsideWorkspace(
     );
   }
 
-  // Resolve realpath of existing target or nearest existing parent (for new file creation)
-  let current = resolvedCandidate;
-  while (true) {
-    try {
-      await lstat(current);
-      const currentReal = await realpath(current);
-      if (!isPathInside(workspaceRootReal, currentReal)) {
-        logger.warn({
-          event: "workspace.security.symlink_escape_rejected",
-          workspaceRoot: workspaceRootReal,
-          requestedPath: targetPath,
-          resolvedReal: currentReal,
-        });
-        throw new WorkspaceSecurityError(
-          `Access denied: symlink target for "${targetPath}" escapes the workspace.`,
-          targetPath,
-        );
+  // Fast path: resolve realpath of target in a single OS call when it exists.
+  try {
+    const candidateReal = await realpath(resolvedCandidate);
+    if (!isPathInside(workspaceRootReal, candidateReal)) {
+      logger.warn({
+        event: "workspace.security.symlink_escape_rejected",
+        workspaceRoot: workspaceRootReal,
+        requestedPath: targetPath,
+        resolvedReal: candidateReal,
+      });
+      throw new WorkspaceSecurityError(
+        `Access denied: symlink target for "${targetPath}" escapes the workspace.`,
+        targetPath,
+      );
+    }
+  } catch (error) {
+    if (error instanceof WorkspaceSecurityError) throw error;
+    // Target does not exist yet (e.g. writeFile creating a new file): verify nearest existing ancestor.
+    let current = path.dirname(resolvedCandidate);
+    while (true) {
+      try {
+        await lstat(current);
+        const currentReal = await realpath(current);
+        if (!isPathInside(workspaceRootReal, currentReal)) {
+          logger.warn({
+            event: "workspace.security.symlink_escape_rejected",
+            workspaceRoot: workspaceRootReal,
+            requestedPath: targetPath,
+            resolvedReal: currentReal,
+          });
+          throw new WorkspaceSecurityError(
+            `Access denied: symlink target for "${targetPath}" escapes the workspace.`,
+            targetPath,
+          );
+        }
+        break;
+      } catch (innerError) {
+        if (innerError instanceof WorkspaceSecurityError) throw innerError;
+        const parent = path.dirname(current);
+        if (parent === current) break;
+        current = parent;
       }
-      break;
-    } catch (error) {
-      if (error instanceof WorkspaceSecurityError) throw error;
-      const parent = path.dirname(current);
-      if (parent === current) break;
-      current = parent;
     }
   }
 

@@ -1,17 +1,39 @@
 import { Network, X } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { FileIcon } from "../../lib/fileIcons";
 import { basename } from "../../lib/paths";
 import { ARCHITECTURE_TAB, isDirty, useApp } from "../../store/app";
 import { ArchitectureView } from "../architecture/ArchitectureView";
 
-const CodeEditor = lazy(() => import("./CodeEditor"));
+let preloadPromise: Promise<unknown> | null = null;
+export function preloadCodeEditor(): Promise<unknown> {
+  if (!preloadPromise) {
+    preloadPromise = import("./CodeEditor");
+  }
+  return preloadPromise;
+}
+
+const CodeEditor = lazy(() => preloadCodeEditor() as Promise<typeof import("./CodeEditor")>);
 
 export function EditorArea() {
   const tabs = useApp((s) => s.tabs);
   const activeTab = useApp((s) => s.activeTab);
   const hasFileTabs = tabs.length > 1;
   const isArchitecture = activeTab === ARCHITECTURE_TAB;
+
+  // Warm up the code editor bundle in background right after workspace opens.
+  useEffect(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (win.requestIdleCallback) {
+      const id = win.requestIdleCallback(() => void preloadCodeEditor(), { timeout: 600 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(() => void preloadCodeEditor(), 120);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   return (
     <div className="editor-area">

@@ -1,11 +1,31 @@
-import Editor, { type OnMount } from "@monaco-editor/react";
 import { AlertCircle, ChevronRight, Loader2, Network, Save } from "lucide-react";
 import type { editor } from "monaco-editor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { setActiveEditor } from "../../lib/editorRegistry";
 import { FileIcon } from "../../lib/fileIcons";
 import { monaco } from "../../lib/monaco";
-import { isDirty, useApp } from "../../store/app";
+import { ARCHITECTURE_TAB, isDirty, useApp } from "../../store/app";
+
+const EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOptions = {
+  theme: "codecosmic-light",
+  fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace",
+  fontSize: 13,
+  lineHeight: 21,
+  fontLigatures: true,
+  minimap: { enabled: true, renderCharacters: false, maxColumn: 80 },
+  smoothScrolling: true,
+  cursorBlinking: "smooth",
+  cursorSmoothCaretAnimation: "on",
+  renderLineHighlight: "all",
+  scrollBeyondLastLine: false,
+  padding: { top: 10, bottom: 10 },
+  automaticLayout: true,
+  tabSize: 2,
+  autoIndent: "full",
+  bracketPairColorization: { enabled: true },
+  guides: { bracketPairs: "active", indentation: true },
+  stickyScroll: { enabled: true },
+};
 
 export default function CodeEditor() {
   const activeTab = useApp((s) => s.activeTab);
@@ -16,13 +36,19 @@ export default function CodeEditor() {
   const setCursor = useApp((s) => s.setCursor);
   const saveFile = useApp((s) => s.saveFile);
   const focusNode = useApp((s) => s.focusNode);
-  const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
-  const decorations = useRef<editor.IEditorDecorationsCollection | null>(null);
-  const appliedReveal = useRef(0);
-  const [mounted, setMounted] = useState(false);
   const tabs = useApp((s) => s.tabs);
   const files = useApp((s) => s.files);
+
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
+  const decorations = useRef<editor.IEditorDecorationsCollection | null>(null);
+  const viewStates = useRef<Map<string, editor.ICodeEditorViewState | null>>(new Map());
+  const activeModelPath = useRef<string | null>(null);
+  const lastSyncedContent = useRef<string | null>(null);
+  const suppressChange = useRef(false);
+  const appliedReveal = useRef(0);
   const lastShown = useRef<string | null>(null);
+  const [mounted, setMounted] = useState(false);
 
   // Keep showing the previous file while a newly opened one is loading, so the
   // editor model is created directly with the file's content.
@@ -33,33 +59,112 @@ export default function CodeEditor() {
   }
   if (displayed) lastShown.current = displayed.path;
 
-  // Dispose editor models of closed tabs so reopening starts from the saved file.
+  // Create the code editor instance synchronously once on mount so it initializes
+  // in parallel with the first file read instead of waiting for file content.
   useEffect(() => {
-    const open = new Set(tabs.map((t) => monaco.Uri.parse(normalizePath(t)).toString()));
-    for (const model of monaco.editor.getModels()) {
-      if (!open.has(model.uri.toString())) model.dispose();
-    }
-  }, [tabs]);
+    const host = hostRef.current;
+    if (!host) return;
 
-  const relatedNode = useMemo(() => {
-    if (!snapshot || !file) return null;
-    return (
-      snapshot.nodes.find((n) => n.path === file.path || n.locations.some((l) => l.path === file.path)) ?? null
-    );
-  }, [snapshot, file]);
-
-  const handleMount: OnMount = (instance) => {
+    const instance = monaco.editor.create(host, {
+      ...EDITOR_OPTIONS,
+      model: null,
+    });
     editorRef.current = instance;
     setActiveEditor(instance);
     decorations.current = instance.createDecorationsCollection();
-    instance.onDidChangeCursorPosition((e) => {
+
+    const cursorSub = instance.onDidChangeCursorPosition((e) => {
       setCursor({ line: e.position.lineNumber, column: e.position.column });
     });
-    instance.onDidFocusEditorText(() => setActiveEditor(instance));
-    setMounted(true);
-  };
+    const focusSub = instance.onDidFocusEditorText(() => {
+      setActiveEditor(instance);
+    });
+    const changeSub = instance.onDidChangeModelContent(() => {
+      if (suppressChange.current) return;
+      const targetPath = activeModelPath.current;
+      if (targetPath && !useApp.getState().files[targetPath]?.loading) {
+        const nextValue = instance.getValue();
+        lastSyncedContent.current = nextValue;
+        updateContent(targetPath, nextValue);
+      }
+    });
 
-  useEffect(() => () => setActiveEditor(null), []);
+    setMounted(true);
+
+    return () => {
+      cursorSub.dispose();
+      focusSub.dispose();
+      changeSub.dispose();
+      decorations.current?.clear();
+      decorations.current = null;
+      activeModelPath.current = null;
+      editorRef.current = null;
+      setActiveEditor(null);
+      instance.dispose();
+    };
+  }, [setCursor, updateContent]);
+
+  // Dispose editor models & saved view states of closed tabs so reopening starts fresh.
+  useEffect(() => {
+    const openUris = new Set(tabs.map((t) => monaco.Uri.parse(normalizePath(t)).toString()));
+    for (const model of monaco.editor.getModels()) {
+      if (!openUris.has(model.uri.toString())) {
+        model.dispose();
+      }
+    }
+    const openSet = new Set(tabs);
+    for (const cachedPath of viewStates.current.keys()) {
+      if (!openSet.has(cachedPath)) {
+        viewStates.current.delete(cachedPath);
+      }
+    }
+  }, [tabs]);
+
+  // Synchronize displayed file model and view state directly into Monaco.
+  useEffect(() => {
+    const ed = editorRef.current;
+    if (!ed || !mounted || !displayed) return;
+
+    const uri = monaco.Uri.parse(normalizePath(displayed.path));
+    let model = monaco.editor.getModel(uri);
+    if (!model) {
+      model = monaco.editor.createModel(displayed.content, displayed.language, uri);
+    } else {
+      if (model.getLanguageId() !== displayed.language) {
+        monaco.editor.setModelLanguage(model, displayed.language);
+      }
+      if (displayed.content !== lastSyncedContent.current && model.getValue() !== displayed.content) {
+        suppressChange.current = true;
+        model.setValue(displayed.content);
+        suppressChange.current = false;
+      }
+    }
+    lastSyncedContent.current = displayed.content;
+
+    const switchedModel = ed.getModel() !== model;
+    if (switchedModel) {
+      if (activeModelPath.current) {
+        viewStates.current.set(activeModelPath.current, ed.saveViewState());
+      }
+      ed.setModel(model);
+      activeModelPath.current = displayed.path;
+      const savedState = viewStates.current.get(displayed.path);
+      if (savedState) {
+        ed.restoreViewState(savedState);
+      }
+    }
+
+    if (switchedModel || activeTab !== ARCHITECTURE_TAB) {
+      ed.layout();
+    }
+  }, [mounted, activeTab, displayed?.path, displayed?.content, displayed?.language]);
+
+  // Ensure layout updates cleanly whenever switching back from the Architecture tab.
+  useEffect(() => {
+    if (activeTab !== ARCHITECTURE_TAB && editorRef.current) {
+      editorRef.current.layout();
+    }
+  }, [activeTab]);
 
   // Apply pending "go to line" requests once the target file is loaded.
   useEffect(() => {
@@ -84,6 +189,13 @@ export default function CodeEditor() {
     const t = window.setTimeout(() => decorations.current?.clear(), 2600);
     return () => window.clearTimeout(t);
   }, [reveal, file, activeTab, mounted, displayed?.path]);
+
+  const relatedNode = useMemo(() => {
+    if (!snapshot || !file) return null;
+    return (
+      snapshot.nodes.find((n) => n.path === file.path || n.locations.some((l) => l.path === file.path)) ?? null
+    );
+  }, [snapshot, file]);
 
   if (!file) return null;
   const segments = file.path.split("/");
@@ -136,44 +248,9 @@ export default function CodeEditor() {
             <Loader2 size={16} className="spin" /> 正在打开文件…
           </div>
         )}
-        {displayed && (
-          <div className="code-editor-host" hidden={Boolean(file.error)}>
-            <Editor
-              path={normalizePath(displayed.path)}
-              language={displayed.language}
-              value={displayed.content}
-              theme="codecosmic-light"
-              onMount={handleMount}
-              onChange={(value) => {
-                const target = displayed;
-                if (target && !useApp.getState().files[target.path]?.loading) {
-                  updateContent(target.path, value ?? "");
-                }
-              }}
-              loading={null}
-              keepCurrentModel
-              options={{
-                fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace",
-                fontSize: 13,
-                lineHeight: 21,
-                fontLigatures: true,
-                minimap: { enabled: true, renderCharacters: false, maxColumn: 80 },
-                smoothScrolling: true,
-                cursorBlinking: "smooth",
-                cursorSmoothCaretAnimation: "on",
-                renderLineHighlight: "all",
-                scrollBeyondLastLine: false,
-                padding: { top: 10, bottom: 10 },
-                automaticLayout: true,
-                tabSize: 2,
-                autoIndent: "full",
-                bracketPairColorization: { enabled: true },
-                guides: { bracketPairs: "active", indentation: true },
-                stickyScroll: { enabled: true },
-              }}
-            />
-          </div>
-        )}
+        <div className="code-editor-host" hidden={Boolean(file.error) || !displayed}>
+          <div ref={hostRef} style={{ width: "100%", height: "100%" }} />
+        </div>
       </div>
     </div>
   );

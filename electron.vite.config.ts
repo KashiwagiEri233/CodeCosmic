@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import type { Plugin } from "vite";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
+const rootDir = dirname(fileURLToPath(import.meta.url));
 
 /** Injects a Content-Security-Policy meta tag; development needs inline/HMR allowances. */
 function contentSecurityPolicy(): Plugin {
@@ -42,7 +42,7 @@ export default defineConfig({
     build: {
       externalizeDeps: true,
       rollupOptions: {
-        input: { index: resolve(__dirname, "src/main/app/main.ts") },
+        input: { index: resolve(rootDir, "src/main/app/main.ts") },
       },
     },
   },
@@ -50,7 +50,7 @@ export default defineConfig({
     build: {
       externalizeDeps: true,
       rollupOptions: {
-        input: { index: resolve(__dirname, "src/preload/index.ts") },
+        input: { index: resolve(rootDir, "src/preload/index.ts") },
         output: {
           format: "cjs",
           entryFileNames: "[name].cjs",
@@ -59,12 +59,12 @@ export default defineConfig({
     },
   },
   renderer: {
-    root: resolve(__dirname, "src/renderer"),
+    root: resolve(rootDir, "src/renderer"),
     plugins: [react(), contentSecurityPolicy()],
     resolve: {
       alias: {
-        "@renderer": resolve(__dirname, "src/renderer/src"),
-        "@shared": resolve(__dirname, "src/shared"),
+        "@renderer": resolve(rootDir, "src/renderer/src"),
+        "@shared": resolve(rootDir, "src/shared"),
       },
     },
     worker: {
@@ -72,7 +72,7 @@ export default defineConfig({
     },
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, "src/renderer/index.html") },
+        input: { index: resolve(rootDir, "src/renderer/index.html") },
       },
     },
   },

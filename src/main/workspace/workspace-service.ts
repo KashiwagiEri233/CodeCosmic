@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import type {
@@ -26,6 +26,7 @@ const execFileAsync = promisify(execFile);
 
 const MAX_READ_FILE_BYTES = 2 * 1024 * 1024;
 const DEFAULT_MAX_SEARCH_RESULTS = 200;
+const FS_SCAN_CONCURRENCY = 64;
 
 const IGNORED_DIRECTORIES = new Set([
   ".git",
@@ -67,9 +68,16 @@ const LANGUAGE_BY_EXTENSION: Record<string, string> = {
   ".svelte": "Svelte",
 };
 
+interface FileMeta {
+  size: number;
+  mtimeMs: number;
+}
+
 export interface WorkspaceRecord {
   info: WorkspaceInfo;
   realRootPath: string;
+  gitHead?: string;
+  cachedFiles?: Map<string, FileMeta>;
 }
 
 export class WorkspaceNotFoundError extends Error {
@@ -89,6 +97,47 @@ export class WorkspaceFileError extends Error {
 export interface WorkspaceServiceOptions {
   persistence?: PersistenceService;
   securityLogger?: SecurityLogger;
+}
+
+function createLimiter(limit: number) {
+  let active = 0;
+  const queue: Array<() => void> = [];
+  const next = () => {
+    active--;
+    const resolve = queue.shift();
+    if (resolve) resolve();
+  };
+  return async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (active >= limit) {
+      await new Promise<void>((resolve) => queue.push(resolve));
+    }
+    active++;
+    try {
+      return await fn();
+    } finally {
+      next();
+    }
+  };
+}
+
+function countLinesInBuffer(buffer: Buffer): number {
+  if (buffer.byteLength === 0) return 0;
+  let lines = 1;
+  for (let i = 0; i < buffer.byteLength; i++) {
+    if (buffer[i] === 10) lines++;
+  }
+  return lines;
+}
+
+function countLinesInString(text: string): number {
+  if (text.length === 0) return 0;
+  let lines = 1;
+  let idx = text.indexOf("\n");
+  while (idx !== -1) {
+    lines++;
+    idx = text.indexOf("\n", idx + 1);
+  }
+  return lines;
 }
 
 export class WorkspaceService {
@@ -113,9 +162,12 @@ export class WorkspaceService {
 
     const realRootPath = await realpath(resolved);
     const workspaceId = computeWorkspaceId(realRootPath);
-    const files = await this.collectFiles(realRootPath);
+    const [{ files, blobs }, gitHead] = await Promise.all([
+      this.scanFilesAndTypes(realRootPath),
+      this.readGitHead(realRootPath),
+    ]);
     const languages = detectLanguages(files.map((f) => f.path));
-    const revision = await this.computeRevision(realRootPath, files);
+    const revision = hashRevision(gitHead, files);
 
     const info: WorkspaceInfo = {
       workspaceId,
@@ -127,7 +179,12 @@ export class WorkspaceService {
       fileCount: files.length,
     };
 
-    this.workspaces.set(workspaceId, { info, realRootPath });
+    this.workspaces.set(workspaceId, {
+      info,
+      realRootPath,
+      gitHead,
+      cachedFiles: blobs,
+    });
 
     if (this.persistence) {
       await this.persistence.recordRecentWorkspace({
@@ -150,9 +207,25 @@ export class WorkspaceService {
   }
 
   async getWorkspaceInfo(workspaceId: string): Promise<WorkspaceInfo> {
+    const { info } = await this.scanWorkspace(workspaceId);
+    return info;
+  }
+
+  /**
+   * Scans the workspace once and returns updated WorkspaceInfo along with
+   * pathTypes and blob metadata for architecture analysis.
+   */
+  async scanWorkspace(workspaceId: string): Promise<{
+    info: WorkspaceInfo;
+    pathTypes: Map<string, "blob" | "tree">;
+    blobs: Map<string, FileMeta>;
+  }> {
     const record = this.getWorkspaceRecord(workspaceId);
-    const files = await this.collectFiles(record.realRootPath);
-    const revision = await this.computeRevision(record.realRootPath, files);
+    const [{ files, pathTypes, blobs }, gitHead] = await Promise.all([
+      this.scanFilesAndTypes(record.realRootPath),
+      this.readGitHead(record.realRootPath),
+    ]);
+    const revision = hashRevision(gitHead, files);
     const updated: WorkspaceInfo = {
       ...record.info,
       revision,
@@ -160,17 +233,21 @@ export class WorkspaceService {
       languages: detectLanguages(files.map((f) => f.path)),
     };
     record.info = updated;
-    return updated;
+    record.gitHead = gitHead;
+    record.cachedFiles = blobs;
+    return { info: updated, pathTypes, blobs };
   }
 
   async getFileTree(workspaceId: string, maxDepth = 12): Promise<FileTreeNode[]> {
     const { realRootPath } = this.getWorkspaceRecord(workspaceId);
-    return this.buildTreeLevel(realRootPath, realRootPath, 0, maxDepth);
+    const limit = createLimiter(FS_SCAN_CONCURRENCY);
+    return this.buildTreeLevel(realRootPath, realRootPath, 0, maxDepth, limit);
   }
 
   async listFiles(workspaceId: string): Promise<Array<{ path: string; size: number; mtimeMs: number }>> {
     const { realRootPath } = this.getWorkspaceRecord(workspaceId);
-    return this.collectFiles(realRootPath);
+    const { files } = await this.scanFilesAndTypes(realRootPath);
+    return files;
   }
 
   async listPathTypes(
@@ -180,28 +257,7 @@ export class WorkspaceService {
     blobs: Map<string, { size: number; mtimeMs: number }>;
   }> {
     const { realRootPath } = this.getWorkspaceRecord(workspaceId);
-    const pathTypes = new Map<string, "blob" | "tree">();
-    const blobs = new Map<string, { size: number; mtimeMs: number }>();
-
-    const walk = async (dir: string) => {
-      const entries = await readdir(dir, { withFileTypes: true });
-      for (const entry of entries) {
-        if (IGNORED_DIRECTORIES.has(entry.name)) continue;
-        if (entry.isSymbolicLink()) continue;
-        const full = path.join(dir, entry.name);
-        const rel = toPosixRelativePath(realRootPath, full);
-        if (entry.isDirectory()) {
-          pathTypes.set(rel, "tree");
-          await walk(full);
-        } else if (entry.isFile()) {
-          const info = await stat(full);
-          pathTypes.set(rel, "blob");
-          blobs.set(rel, { size: info.size, mtimeMs: info.mtimeMs });
-        }
-      }
-    };
-
-    await walk(realRootPath);
+    const { pathTypes, blobs } = await this.scanFilesAndTypes(realRootPath);
     return { pathTypes, blobs };
   }
 
@@ -210,35 +266,45 @@ export class WorkspaceService {
     const { absolutePath, relativePath: cleanRel } = await assertInsideWorkspace(
       record.realRootPath,
       relativePath,
-      { logger: this.securityLogger },
+      {
+        logger: this.securityLogger,
+        workspaceRootReal: record.realRootPath,
+      },
     );
 
-    const fileStat = await stat(absolutePath).catch(() => null);
-    if (!fileStat || !fileStat.isFile()) {
+    const handle = await open(absolutePath, "r").catch(() => null);
+    if (!handle) {
       throw new WorkspaceFileError(`File not found: ${cleanRel}`);
     }
-    if (fileStat.size > MAX_READ_FILE_BYTES) {
-      throw new WorkspaceFileError(
-        `File "${cleanRel}" exceeds read limit (${MAX_READ_FILE_BYTES} bytes).`,
-      );
+
+    let buffer: Buffer;
+    try {
+      const fileStat = await handle.stat();
+      if (!fileStat.isFile()) {
+        throw new WorkspaceFileError(`File not found: ${cleanRel}`);
+      }
+      if (fileStat.size > MAX_READ_FILE_BYTES) {
+        throw new WorkspaceFileError(
+          `File "${cleanRel}" exceeds read limit (${MAX_READ_FILE_BYTES} bytes).`,
+        );
+      }
+      buffer = await handle.readFile();
+    } finally {
+      await handle.close();
     }
 
-    const buffer = await readFile(absolutePath);
     if (buffer.includes(0)) {
       throw new WorkspaceFileError(`File "${cleanRel}" appears to be binary.`);
     }
 
     const content = buffer.toString("utf8");
-    const revision = await this.computeRevision(record.realRootPath);
-    record.info = { ...record.info, revision };
-
     return {
       workspaceId,
       path: cleanRel,
       content,
-      lineCount: content === "" ? 0 : content.split("\n").length,
+      lineCount: countLinesInBuffer(buffer),
       size: buffer.byteLength,
-      revision,
+      revision: record.info.revision,
     };
   }
 
@@ -251,14 +317,35 @@ export class WorkspaceService {
     const { absolutePath, relativePath: cleanRel } = await assertInsideWorkspace(
       record.realRootPath,
       relativePath,
-      { logger: this.securityLogger },
+      {
+        logger: this.securityLogger,
+        workspaceRootReal: record.realRootPath,
+      },
     );
 
     await mkdir(path.dirname(absolutePath), { recursive: true });
     await writeFile(absolutePath, content, "utf8");
     const fileStat = await stat(absolutePath);
-    const revision = await this.computeRevision(record.realRootPath);
-    record.info = { ...record.info, revision };
+
+    let revision: string;
+    if (record.cachedFiles) {
+      record.cachedFiles.set(cleanRel, {
+        size: fileStat.size,
+        mtimeMs: fileStat.mtimeMs,
+      });
+      const files = [...record.cachedFiles.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([filePath, meta]) => ({ path: filePath, ...meta }));
+      revision = hashRevision(record.gitHead ?? "nogit", files);
+      record.info = {
+        ...record.info,
+        revision,
+        fileCount: files.length,
+      };
+    } else {
+      revision = await this.computeRevision(record.realRootPath);
+      record.info = { ...record.info, revision };
+    }
 
     const graphMarkedStale = this.persistence
       ? await this.persistence.markSnapshotStale(workspaceId)
@@ -268,7 +355,7 @@ export class WorkspaceService {
       workspaceId,
       path: cleanRel,
       size: fileStat.size,
-      lineCount: content === "" ? 0 : content.split("\n").length,
+      lineCount: countLinesInString(content),
       revision,
       graphMarkedStale,
     };
@@ -280,7 +367,7 @@ export class WorkspaceService {
     if (!needle) return [];
 
     const maxResults = Math.max(1, Math.min(query.maxResults ?? DEFAULT_MAX_SEARCH_RESULTS, 1000));
-    const files = await this.collectFiles(realRootPath);
+    const { files } = await this.scanFilesAndTypes(realRootPath);
     const matches: SearchMatch[] = [];
 
     let matcher: RegExp | null = null;
@@ -409,33 +496,40 @@ export class WorkspaceService {
     }
   }
 
-  private async collectFiles(
-    realRootPath: string,
-  ): Promise<Array<{ path: string; size: number; mtimeMs: number }>> {
-    const out: Array<{ path: string; size: number; mtimeMs: number }> = [];
+  private async scanFilesAndTypes(realRootPath: string): Promise<{
+    files: Array<{ path: string; size: number; mtimeMs: number }>;
+    pathTypes: Map<string, "blob" | "tree">;
+    blobs: Map<string, FileMeta>;
+  }> {
+    const files: Array<{ path: string; size: number; mtimeMs: number }> = [];
+    const pathTypes = new Map<string, "blob" | "tree">();
+    const blobs = new Map<string, FileMeta>();
+    const limit = createLimiter(FS_SCAN_CONCURRENCY);
 
-    const walk = async (dir: string) => {
-      const entries = await readdir(dir, { withFileTypes: true });
-      for (const entry of entries) {
-        if (IGNORED_DIRECTORIES.has(entry.name)) continue;
-        if (entry.isSymbolicLink()) continue;
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          await walk(full);
-        } else if (entry.isFile()) {
-          const fileStat = await stat(full);
-          out.push({
-            path: toPosixRelativePath(realRootPath, full),
-            size: fileStat.size,
-            mtimeMs: fileStat.mtimeMs,
-          });
-        }
-      }
+    const walk = async (dir: string): Promise<void> => {
+      const entries = await limit(() => readdir(dir, { withFileTypes: true }));
+      await Promise.all(
+        entries.map(async (entry) => {
+          if (IGNORED_DIRECTORIES.has(entry.name) || entry.isSymbolicLink()) return;
+          const full = path.join(dir, entry.name);
+          const rel = toPosixRelativePath(realRootPath, full);
+          if (entry.isDirectory()) {
+            pathTypes.set(rel, "tree");
+            await walk(full);
+          } else if (entry.isFile()) {
+            const fileStat = await limit(() => stat(full));
+            const meta = { size: fileStat.size, mtimeMs: fileStat.mtimeMs };
+            pathTypes.set(rel, "blob");
+            blobs.set(rel, meta);
+            files.push({ path: rel, ...meta });
+          }
+        }),
+      );
     };
 
     await walk(realRootPath);
-    out.sort((a, b) => a.path.localeCompare(b.path));
-    return out;
+    files.sort((a, b) => a.path.localeCompare(b.path));
+    return { files, pathTypes, blobs };
   }
 
   private async buildTreeLevel(
@@ -443,9 +537,10 @@ export class WorkspaceService {
     dir: string,
     depth: number,
     maxDepth: number,
+    limit: <T>(fn: () => Promise<T>) => Promise<T>,
   ): Promise<FileTreeNode[]> {
     if (depth > maxDepth) return [];
-    const entries = await readdir(dir, { withFileTypes: true });
+    const entries = await limit(() => readdir(dir, { withFileTypes: true }));
     const sorted = [...entries].sort((a, b) => {
       if (a.isDirectory() !== b.isDirectory()) {
         return a.isDirectory() ? -1 : 1;
@@ -453,59 +548,74 @@ export class WorkspaceService {
       return a.name.localeCompare(b.name);
     });
 
-    const nodes: FileTreeNode[] = [];
-    for (const entry of sorted) {
-      if (IGNORED_DIRECTORIES.has(entry.name)) continue;
-      if (entry.isSymbolicLink()) continue;
-      const full = path.join(dir, entry.name);
-      const rel = toPosixRelativePath(realRootPath, full);
+    const nodes = await Promise.all(
+      sorted.map(async (entry): Promise<FileTreeNode | null> => {
+        if (IGNORED_DIRECTORIES.has(entry.name) || entry.isSymbolicLink()) return null;
+        const full = path.join(dir, entry.name);
+        const rel = toPosixRelativePath(realRootPath, full);
 
-      if (entry.isDirectory()) {
-        nodes.push({
-          name: entry.name,
-          path: rel,
-          type: "directory",
-          children:
-            depth < maxDepth
-              ? await this.buildTreeLevel(realRootPath, full, depth + 1, maxDepth)
-              : [],
-        });
-      } else if (entry.isFile()) {
-        const info = await stat(full);
-        nodes.push({
-          name: entry.name,
-          path: rel,
-          type: "file",
-          size: info.size,
-          extension: path.extname(entry.name).toLowerCase() || undefined,
-        });
-      }
+        if (entry.isDirectory()) {
+          return {
+            name: entry.name,
+            path: rel,
+            type: "directory",
+            children:
+              depth < maxDepth
+                ? await this.buildTreeLevel(realRootPath, full, depth + 1, maxDepth, limit)
+                : [],
+          };
+        }
+        if (entry.isFile()) {
+          const info = await limit(() => stat(full));
+          return {
+            name: entry.name,
+            path: rel,
+            type: "file",
+            size: info.size,
+            extension: path.extname(entry.name).toLowerCase() || undefined,
+          };
+        }
+        return null;
+      }),
+    );
+
+    return nodes.filter((n): n is FileTreeNode => n !== null);
+  }
+
+  private async readGitHead(realRootPath: string): Promise<string> {
+    try {
+      const { stdout: sha } = await execFileAsync("git", ["rev-parse", "HEAD"], {
+        cwd: realRootPath,
+        timeout: 2000,
+      });
+      return sha.trim() || "nogit";
+    } catch {
+      return "nogit";
     }
-    return nodes;
   }
 
   private async computeRevision(
     realRootPath: string,
     precollectedFiles?: Array<{ path: string; size: number; mtimeMs: number }>,
   ): Promise<string> {
-    const files = precollectedFiles ?? (await this.collectFiles(realRootPath));
-    const hash = createHash("sha256");
-
-    try {
-      const { stdout: sha } = await execFileAsync("git", ["rev-parse", "HEAD"], {
-        cwd: realRootPath,
-        timeout: 2000,
-      });
-      hash.update(sha.trim());
-    } catch {
-      hash.update("nogit");
-    }
-
-    for (const file of files) {
-      hash.update(`|${file.path}:${file.size}:${Math.floor(file.mtimeMs)}`);
-    }
-    return hash.digest("hex").slice(0, 16);
+    const [files, gitHead] = await Promise.all([
+      precollectedFiles ? Promise.resolve(precollectedFiles) : this.scanFilesAndTypes(realRootPath).then((r) => r.files),
+      this.readGitHead(realRootPath),
+    ]);
+    return hashRevision(gitHead, files);
   }
+}
+
+function hashRevision(
+  gitHead: string,
+  files: ReadonlyArray<{ path: string; size: number; mtimeMs: number }>,
+): string {
+  const hash = createHash("sha256");
+  hash.update(gitHead || "nogit");
+  for (const file of files) {
+    hash.update(`|${file.path}:${file.size}:${Math.floor(file.mtimeMs)}`);
+  }
+  return hash.digest("hex").slice(0, 16);
 }
 
 function detectLanguages(paths: string[]): string[] {

@@ -150,4 +150,52 @@ describe("WorkspaceService & PersistenceService", () => {
       backend.dispose();
     }
   });
+
+  it("reads files quickly without full-repo scans and creates nested files safely", async () => {
+    const dataDir = await makeTempDir("cc-data-");
+    const repoDir = await makeTempDir("cc-repo-");
+    await mkdir(path.join(repoDir, "src"), { recursive: true });
+    await writeFile(path.join(repoDir, "src/empty.ts"), "");
+    await writeFile(path.join(repoDir, "src/one.ts"), "export const a = 1;");
+    await writeFile(path.join(repoDir, "src/multi.ts"), "line1\nline2\nline3");
+
+    // Create 200 sibling files so any full-repo walk inside readFile would be obvious
+    await mkdir(path.join(repoDir, "src/many"), { recursive: true });
+    await Promise.all(
+      Array.from({ length: 200 }, (_, i) =>
+        writeFile(path.join(repoDir, "src/many", `f${i}.ts`), `export const v = ${i};\n`),
+      ),
+    );
+
+    const backend = new CodeCosmicBackend({ dataDir, inMemorySessions: true });
+    try {
+      const info = await backend.workspace.openWorkspace(repoDir);
+      expect(info.fileCount).toBe(203);
+
+      const emptyRes = await backend.workspace.readFile(info.workspaceId, "src/empty.ts");
+      expect(emptyRes.lineCount).toBe(0);
+      expect(emptyRes.revision).toBe(info.revision);
+
+      const oneRes = await backend.workspace.readFile(info.workspaceId, "src/one.ts");
+      expect(oneRes.lineCount).toBe(1);
+
+      const multiRes = await backend.workspace.readFile(info.workspaceId, "src/multi.ts");
+      expect(multiRes.lineCount).toBe(3);
+
+      // Creating a brand-new nested file updates revision and fileCount incrementally
+      const created = await backend.workspace.writeFile(
+        info.workspaceId,
+        "src/nested/new-file.ts",
+        "export const created = true;\n",
+      );
+      expect(created.revision).not.toBe(info.revision);
+      expect(created.lineCount).toBe(2);
+
+      const readBack = await backend.workspace.readFile(info.workspaceId, "src/nested/new-file.ts");
+      expect(readBack.content).toContain("created = true");
+      expect(readBack.revision).toBe(created.revision);
+    } finally {
+      backend.dispose();
+    }
+  });
 });

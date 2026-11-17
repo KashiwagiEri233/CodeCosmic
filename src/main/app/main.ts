@@ -15,7 +15,7 @@ import { registerIpcHandlers } from "../ipc/handlers.ts";
 import { PersistenceService } from "../persistence/persistence-service.ts";
 import { SettingsService } from "./settings-service.ts";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const mainDir = path.dirname(fileURLToPath(import.meta.url));
 
 app.setName("CodeCosmic");
 if (process.platform === "win32") {
@@ -82,7 +82,7 @@ function createWindow(): BrowserWindow {
           },
         }),
     webPreferences: {
-      preload: path.join(__dirname, "../preload/index.cjs"),
+      preload: path.join(mainDir, "../preload/index.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -113,7 +113,7 @@ function createWindow(): BrowserWindow {
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
-    void win.loadFile(path.join(__dirname, "../renderer/index.html"));
+    void win.loadFile(path.join(mainDir, "../renderer/index.html"));
   }
 
   return win;
@@ -196,6 +196,13 @@ async function bootstrap(): Promise<void> {
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
+
+  if (process.env.CODECOSMIC_SMOKE_TEST === "1") {
+    mainWindow.webContents.once("did-finish-load", () => {
+      console.log("CODECOSMIC_SMOKE_TEST_OK");
+      setTimeout(() => app.quit(), 200);
+    });
+  }
 }
 
 app.on("web-contents-created", (_event, contents) => {

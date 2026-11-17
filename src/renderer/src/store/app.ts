@@ -477,9 +477,14 @@ export const useApp = create<AppState>((set, get) => {
     async openFile(path, range) {
       const ws = get().workspace;
       if (!ws) return;
-      const { tabs, files } = get();
-      const expanded = { ...get().expanded };
-      for (const dir of ancestorsOf(path)) expanded[dir] = true;
+      const { tabs, files, expanded: prevExpanded } = get();
+      let expanded = prevExpanded;
+      for (const dir of ancestorsOf(path)) {
+        if (!expanded[dir]) {
+          if (expanded === prevExpanded) expanded = { ...prevExpanded };
+          expanded[dir] = true;
+        }
+      }
 
       const reveal = range
         ? {
@@ -490,8 +495,14 @@ export const useApp = create<AppState>((set, get) => {
           }
         : get().reveal;
 
-      if (tabs.includes(path) && files[path] && !files[path]!.error) {
-        set({ activeTab: path, reveal, expanded });
+      const existing = files[path];
+      if (existing && (existing.loading || (tabs.includes(path) && !existing.error))) {
+        set({
+          tabs: tabs.includes(path) ? tabs : [...tabs, path],
+          activeTab: path,
+          reveal,
+          expanded,
+        });
         return;
       }
 

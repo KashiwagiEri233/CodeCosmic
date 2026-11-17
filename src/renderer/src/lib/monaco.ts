@@ -1,4 +1,3 @@
-import { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import CssWorker from "monaco-editor/language/css/css.worker?worker";
@@ -23,7 +22,8 @@ self.MonacoEnvironment = {
 };
 
 // Source files are opened one at a time without the full project, so cross-file
-// type errors would be misleading. Keep syntax checking only.
+// type errors would be misleading. Keep syntax checking only and disable eager
+// background syncing across closed/hidden models.
 const tsNs =
   (monaco as unknown as { typescript?: any }).typescript ??
   (monaco.languages as unknown as { typescript?: any }).typescript;
@@ -31,6 +31,8 @@ if (tsNs) {
   const diag = { noSemanticValidation: true, noSyntaxValidation: false, noSuggestionDiagnostics: true };
   tsNs.typescriptDefaults?.setDiagnosticsOptions?.(diag);
   tsNs.javascriptDefaults?.setDiagnosticsOptions?.(diag);
+  tsNs.typescriptDefaults?.setEagerModelSync?.(false);
+  tsNs.javascriptDefaults?.setEagerModelSync?.(false);
   const compiler = {
     target: tsNs.ScriptTarget?.ESNext,
     allowNonTsExtensions: true,
@@ -74,7 +76,5 @@ monaco.editor.defineTheme("codecosmic-light", {
     "minimap.background": "#FBFBFD",
   },
 });
-
-loader.config({ monaco });
 
 export { monaco };
