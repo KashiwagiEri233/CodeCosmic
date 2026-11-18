@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { basename } from "../../lib/paths";
+import { readThemeColors } from "../../lib/theme";
 import { useApp } from "../../store/app";
 import { KIND_META } from "./ArchNode";
 import { CardDiagram, type CardDiagramHandle } from "./CardDiagram";
@@ -103,7 +104,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
     if (!svg) return;
     try {
       const name = `${workspace?.name || "architecture"}-diagram.png`;
-      await exportDiagramPng(svg, name);
+      await exportDiagramPng(svg, name, readThemeColors().bgCanvas);
     } catch (error) {
       pushToast({
         kind: "error",

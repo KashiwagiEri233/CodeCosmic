@@ -3,16 +3,20 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { safeStorage } from "electron";
-import type {
-  AppSettings,
-  ModelCatalog,
-  SaveSettingsRequest,
+import {
+  type AppSettings,
+  DEFAULT_THEME_ID,
+  isThemeId,
+  type ModelCatalog,
+  type SaveSettingsRequest,
+  type ThemeId,
 } from "../../shared/app.ts";
 
 interface StoredSettings {
   provider: string | null;
   modelId: string | null;
   smartArchitecture: boolean;
+  theme: ThemeId;
   /** provider id -> encrypted (base64) or plain-prefixed API key */
   keys: Record<string, string>;
 }
@@ -21,6 +25,7 @@ const DEFAULT_SETTINGS: StoredSettings = {
   provider: null,
   modelId: null,
   smartArchitecture: true,
+  theme: DEFAULT_THEME_ID,
   keys: {},
 };
 
@@ -31,6 +36,8 @@ const DEFAULT_SETTINGS: StoredSettings = {
 export class SettingsService {
   private settings: StoredSettings = { ...DEFAULT_SETTINGS };
   private readonly filePath: string;
+  private persistQueue: Promise<void> = Promise.resolve();
+  private persistSeq = 0;
 
   constructor(
     dataDir: string,
@@ -43,7 +50,12 @@ export class SettingsService {
     if (existsSync(this.filePath)) {
       try {
         const raw = JSON.parse(await readFile(this.filePath, "utf8"));
-        this.settings = { ...DEFAULT_SETTINGS, ...raw, keys: raw?.keys ?? {} };
+        this.settings = {
+          ...DEFAULT_SETTINGS,
+          ...raw,
+          theme: isThemeId(raw?.theme) ? raw.theme : DEFAULT_THEME_ID,
+          keys: raw?.keys ?? {},
+        };
       } catch {
         this.settings = { ...DEFAULT_SETTINGS };
       }
@@ -63,7 +75,21 @@ export class SettingsService {
       modelId,
       smartArchitecture,
       hasApiKey: provider ? Boolean(keys[provider]) : false,
+      theme: this.getTheme(),
     };
+  }
+
+  getTheme(): ThemeId {
+    return isThemeId(this.settings.theme) ? this.settings.theme : DEFAULT_THEME_ID;
+  }
+
+  async setTheme(theme: ThemeId): Promise<ThemeId> {
+    if (this.settings.theme === theme) {
+      return theme;
+    }
+    this.settings.theme = theme;
+    await this.persist();
+    return theme;
   }
 
   async save(request: SaveSettingsRequest): Promise<AppSettings> {
@@ -132,11 +158,16 @@ export class SettingsService {
     return null;
   }
 
-  private async persist(): Promise<void> {
-    await mkdir(path.dirname(this.filePath), { recursive: true });
-    const temp = `${this.filePath}.${process.pid}.tmp`;
-    await writeFile(temp, JSON.stringify(this.settings, null, 2), "utf8");
-    await rename(temp, this.filePath);
+  private persist(): Promise<void> {
+    const run = this.persistQueue.catch(() => undefined).then(async () => {
+      await mkdir(path.dirname(this.filePath), { recursive: true });
+      const temp = `${this.filePath}.${process.pid}.${++this.persistSeq}.tmp`;
+      const payload = JSON.stringify(this.settings, null, 2);
+      await writeFile(temp, payload, "utf8");
+      await rename(temp, this.filePath);
+    });
+    this.persistQueue = run;
+    return run;
   }
 }
 

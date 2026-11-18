@@ -5,10 +5,10 @@ import { memo, useState } from "react";
 
 export const KIND_META: Record<GraphNodeKind, { label: string; icon: LucideIcon; tone: string }> = {
   module: { label: "模块", icon: Boxes, tone: "blue" },
-  service: { label: "服务", icon: Server, tone: "violet" },
-  database: { label: "数据存储", icon: Database, tone: "teal" },
-  actor: { label: "外部角色", icon: User, tone: "amber" },
-  file: { label: "文件", icon: FileCode, tone: "slate" },
+  service: { label: "服务", icon: Server, tone: "clay" },
+  database: { label: "数据存储", icon: Database, tone: "moss" },
+  actor: { label: "外部角色", icon: User, tone: "ochre" },
+  file: { label: "文件", icon: FileCode, tone: "stone" },
 };
 
 export type NodeVisualState = "normal" | "selected" | "related" | "dimmed";

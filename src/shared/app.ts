@@ -10,7 +10,33 @@ export const APP_CHANNELS = {
   LIST_MODELS: "app:listModels",
   REVEAL_IN_FOLDER: "app:revealInFolder",
   GET_PLATFORM: "app:getPlatform",
+  SET_THEME: "app:setTheme",
 } as const;
+
+export type ThemeId = "paper" | "cinnabar" | "slate" | "night";
+
+export const DEFAULT_THEME_ID: ThemeId = "paper";
+
+export interface ThemeChrome {
+  bgApp: string;
+  symbolColor: string;
+  dark: boolean;
+}
+
+export const THEME_CHROME: Record<ThemeId, ThemeChrome> = {
+  paper: { bgApp: "#ebe7de", symbolColor: "#55504a", dark: false },
+  cinnabar: { bgApp: "#ebe7de", symbolColor: "#55504a", dark: false },
+  slate: { bgApp: "#e5e8ea", symbolColor: "#4b5258", dark: false },
+  night: { bgApp: "#171512", symbolColor: "#b8b0a0", dark: true },
+};
+
+export function isThemeId(value: unknown): value is ThemeId {
+  return typeof value === "string" && Object.hasOwn(THEME_CHROME, value);
+}
+
+export interface SetThemeRequest {
+  theme: ThemeId;
+}
 
 export interface ModelOption {
   provider: string;
@@ -38,6 +64,8 @@ export interface AppSettings {
   hasApiKey: boolean;
   /** Use the AI model to produce a more readable architecture diagram when available. */
   smartArchitecture: boolean;
+  /** Last active UI theme so window chrome matches on startup before renderer loads. */
+  theme?: ThemeId;
 }
 
 export interface SaveSettingsRequest {

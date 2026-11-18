@@ -280,13 +280,13 @@ export function compileDiagramGraph(params: {
   }
 
   lines.push("");
-  lines.push("classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a");
-  lines.push("classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554");
-  lines.push("classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f");
-  lines.push("classDef toneMint fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d");
-  lines.push("classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337");
-  lines.push("classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81");
-  lines.push("classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a");
+  lines.push("classDef toneNeutral fill:#f4f1ea,stroke:#3a362f,stroke-width:1.5px,color:#1c1a17");
+  lines.push("classDef toneBlue fill:#dfe7ee,stroke:#3d5a78,stroke-width:1.5px,color:#1f3247");
+  lines.push("classDef toneAmber fill:#f4e9c9,stroke:#a1740f,stroke-width:1.5px,color:#5a4008");
+  lines.push("classDef toneMint fill:#dcebdf,stroke:#3f7a52,stroke-width:1.5px,color:#1d3d29");
+  lines.push("classDef toneRose fill:#f3dcd3,stroke:#b4482b,stroke-width:1.5px,color:#5e2312");
+  lines.push("classDef toneIndigo fill:#e8dfd0,stroke:#7a5c3a,stroke-width:1.5px,color:#3e2e1b");
+  lines.push("classDef toneTeal fill:#d6e8e3,stroke:#2a6f63,stroke-width:1.5px,color:#123c35");
 
   for (const [className, nodeIds] of classAssignments) {
     if (!nodeIds.length) continue;

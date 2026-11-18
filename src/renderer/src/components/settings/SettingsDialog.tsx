@@ -1,8 +1,9 @@
 import type { ModelCatalog } from "@shared/app";
-import { CheckCircle2, KeyRound, Loader2, Sparkles, X } from "lucide-react";
+import { Check, CheckCircle2, KeyRound, Loader2, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { toFriendlyError } from "../../lib/errors";
+import { setTheme, THEME_OPTIONS, useThemeId } from "../../lib/theme";
 import { useApp } from "../../store/app";
 
 export function SettingsDialog() {
@@ -11,6 +12,7 @@ export function SettingsDialog() {
   const openSettings = useApp((s) => s.openSettings);
   const setSettings = useApp((s) => s.setSettings);
   const pushToast = useApp((s) => s.pushToast);
+  const themeId = useThemeId();
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [catalog, setCatalog] = useState<ModelCatalog>({ providers: [], models: [] });
@@ -126,6 +128,46 @@ export function SettingsDialog() {
           </div>
 
           <div className="settings-body">
+            <div className="field" role="radiogroup" aria-labelledby="settings-theme-label">
+              <div className="field-label-row">
+                <span id="settings-theme-label" className="field-label">
+                  界面配色
+                </span>
+                <span className="field-hint">选择后立即生效</span>
+              </div>
+              <div className="theme-grid">
+                {THEME_OPTIONS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={themeId === option.id}
+                    data-theme={option.id}
+                    className={`theme-card${themeId === option.id ? " is-selected" : ""}`}
+                    onClick={() => setTheme(option.id)}
+                  >
+                    <span className="theme-preview" aria-hidden="true">
+                      <span className="theme-preview-side">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                      <span className="theme-preview-main">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    </span>
+                    <span className="theme-card-name">
+                      {option.label}
+                      {themeId === option.id ? <Check size={13} /> : null}
+                    </span>
+                    <span className="theme-card-desc">{option.description}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="field">
               <label htmlFor="settings-provider">AI 服务提供方</label>
               <select

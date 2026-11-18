@@ -6,6 +6,7 @@ import {
   type ModelCatalog,
   type PlatformInfo,
   type SaveSettingsRequest,
+  type ThemeId,
 } from "@shared/app";
 import type { AnalysisProgressEvent, ArchitectureSnapshot } from "@shared/graph";
 import { IPC_CHANNELS } from "@shared/ipc";
@@ -65,6 +66,7 @@ export const api = {
   selectFolder: () => call<string | null>(APP_CHANNELS.SELECT_FOLDER),
   getSettings: () => call<AppSettings>(APP_CHANNELS.GET_SETTINGS),
   saveSettings: (req: SaveSettingsRequest) => call<AppSettings>(APP_CHANNELS.SAVE_SETTINGS, req),
+  setTheme: (theme: ThemeId) => call<ThemeId>(APP_CHANNELS.SET_THEME, { theme }),
   listModels: () => call<ModelCatalog>(APP_CHANNELS.LIST_MODELS),
   revealInFolder: (workspaceId: string, path?: string) =>
     call<boolean>(APP_CHANNELS.REVEAL_IN_FOLDER, { workspaceId, path }),

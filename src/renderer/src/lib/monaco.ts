@@ -4,6 +4,7 @@ import CssWorker from "monaco-editor/language/css/css.worker?worker";
 import HtmlWorker from "monaco-editor/language/html/html.worker?worker";
 import JsonWorker from "monaco-editor/language/json/json.worker?worker";
 import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
+import { isDarkTheme, readThemeColors, subscribeTheme } from "./theme";
 
 declare global {
   interface Window {
@@ -42,39 +43,50 @@ if (tsNs) {
   tsNs.typescriptDefaults?.setCompilerOptions?.(compiler);
 }
 
-monaco.editor.defineTheme("codecosmic-light", {
-  base: "vs",
-  inherit: true,
-  rules: [
-    { token: "comment", foreground: "8A93A6", fontStyle: "italic" },
-    { token: "keyword", foreground: "6D4AFF" },
-    { token: "string", foreground: "0F8A5F" },
-    { token: "number", foreground: "C2410C" },
-    { token: "type", foreground: "2563EB" },
-    { token: "type.identifier", foreground: "2563EB" },
-    { token: "delimiter", foreground: "64748B" },
-  ],
-  colors: {
-    "editor.background": "#FFFFFF",
-    "editor.foreground": "#1F2937",
-    "editorLineNumber.foreground": "#B4BAC8",
-    "editorLineNumber.activeForeground": "#5B5BF6",
-    "editor.lineHighlightBackground": "#F5F6FC",
-    "editor.lineHighlightBorder": "#00000000",
-    "editor.selectionBackground": "#DCDDFE",
-    "editor.inactiveSelectionBackground": "#ECEDFE",
-    "editorCursor.foreground": "#5B5BF6",
-    "editorIndentGuide.background1": "#EEF0F5",
-    "editorIndentGuide.activeBackground1": "#D5D9E4",
-    "editorWidget.background": "#FFFFFF",
-    "editorWidget.border": "#E4E7EF",
-    "editorGutter.background": "#FFFFFF",
-    "scrollbarSlider.background": "#CBD2DE66",
-    "scrollbarSlider.hoverBackground": "#AEB6C599",
-    "scrollbarSlider.activeBackground": "#94A0B3AA",
-    "editorOverviewRuler.border": "#00000000",
-    "minimap.background": "#FBFBFD",
-  },
-});
+const hex = (value: string) => value.replace("#", "");
+const withAlpha = (value: string, alpha: string) => (/^#[0-9a-f]{6}$/i.test(value) ? value + alpha : value);
+
+/** (Re)defines the editor theme from the colours of the active scheme. */
+export function applyEditorTheme(): void {
+  const c = readThemeColors();
+  monaco.editor.defineTheme("codecosmic", {
+    base: isDarkTheme() ? "vs-dark" : "vs",
+    inherit: true,
+    rules: [
+      { token: "comment", foreground: hex(c.synComment), fontStyle: "italic" },
+      { token: "keyword", foreground: hex(c.synKeyword) },
+      { token: "string", foreground: hex(c.synString) },
+      { token: "number", foreground: hex(c.synNumber) },
+      { token: "type", foreground: hex(c.synType) },
+      { token: "type.identifier", foreground: hex(c.synType) },
+      { token: "delimiter", foreground: hex(c.synDelimiter) },
+    ],
+    colors: {
+      "editor.background": c.bgSurface,
+      "editor.foreground": c.editorFg,
+      "editorLineNumber.foreground": c.editorLineno,
+      "editorLineNumber.activeForeground": c.accent,
+      "editor.lineHighlightBackground": c.editorLineHl,
+      "editor.lineHighlightBorder": "#00000000",
+      "editor.selectionBackground": c.editorSelection,
+      "editor.inactiveSelectionBackground": c.editorSelectionInactive,
+      "editorCursor.foreground": c.accent,
+      "editorIndentGuide.background1": c.editorIndent,
+      "editorIndentGuide.activeBackground1": c.editorIndentActive,
+      "editorWidget.background": c.bgSurface,
+      "editorWidget.border": c.border,
+      "editorGutter.background": c.bgSurface,
+      "scrollbarSlider.background": withAlpha(c.textMuted, "44"),
+      "scrollbarSlider.hoverBackground": withAlpha(c.textMuted, "88"),
+      "scrollbarSlider.activeBackground": withAlpha(c.textMuted, "bb"),
+      "editorOverviewRuler.border": "#00000000",
+      "minimap.background": c.bgCanvas,
+    },
+  });
+  monaco.editor.setTheme("codecosmic");
+}
+
+applyEditorTheme();
+subscribeTheme(applyEditorTheme);
 
 export { monaco };

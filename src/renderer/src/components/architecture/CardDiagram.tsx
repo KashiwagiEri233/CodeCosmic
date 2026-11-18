@@ -11,6 +11,7 @@ import {
   type Edge,
   type OnNodesChange,
 } from "@xyflow/react";
+import { readThemeColors, useThemeId } from "../../lib/theme";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   ArchNode,
@@ -125,6 +126,9 @@ function CardDiagramInner({
       return mutated ? next : prev;
     });
   }, []);
+
+  const themeId = useThemeId();
+  const colors = useMemo(() => readThemeColors(), [themeId]);
 
   const { flowNodes, flowEdges } = useMemo(() => {
     const highlightedNodes = new Set(highlightNodeIds);
@@ -241,7 +245,13 @@ function CardDiagramInner({
       const active = isConnected || isHighlighted;
       const dimmed = (Boolean(selectedNodeId) && !isConnected) || (hasHighlight && !isHighlighted);
       const dashed = edge.style === "dashed" || edge.confidence === "inferred";
-      const stroke = active ? "#5B5BF6" : dimmed ? "#CBD5E1" : dashed ? "#94A3B8" : "#64748B";
+      const stroke = active
+        ? colors.accent
+        : dimmed
+          ? colors.diagramLineDim
+          : dashed
+            ? colors.diagramLineDashed
+            : colors.diagramLine;
       const label =
         edge.label && !/^(imports|calls|contains|inferred)$/i.test(edge.label) ? edge.label : undefined;
 
@@ -259,18 +269,18 @@ function CardDiagramInner({
           opacity: dimmed ? 0.35 : 0.92,
         },
         labelStyle: {
-          fill: active ? "#3730A3" : "#475569",
+          fill: active ? colors.accentHover : colors.textSecondary,
           fontSize: 11,
           fontWeight: active ? 600 : 500,
         },
         labelBgStyle: {
-          fill: "#FFFFFF",
-          fillOpacity: 0.92,
-          stroke: "#E2E8F0",
+          fill: colors.bgSurface,
+          fillOpacity: 0.95,
+          stroke: colors.border,
           strokeWidth: 1,
         },
         labelBgPadding: [6, 3] as [number, number],
-        labelBgBorderRadius: 6,
+        labelBgBorderRadius: 3,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: stroke,
@@ -281,7 +291,7 @@ function CardDiagramInner({
     });
 
     return { flowNodes: [...groupBoxes, ...archNodes], flowEdges: edges };
-  }, [snapshot, positions, selectedNodeId, highlightNodeIds, highlightEdgeIds, searchQuery, layoutDirection]);
+  }, [snapshot, positions, selectedNodeId, highlightNodeIds, highlightEdgeIds, searchQuery, layoutDirection, colors]);
 
   return (
     <ReactFlow
@@ -307,17 +317,17 @@ function CardDiagramInner({
       elementsSelectable
       proOptions={{ hideAttribution: true }}
     >
-      <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="#CBD5E1" />
+      <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color={colors.dot} />
       <Controls showInteractive={false} position="bottom-left" />
       <MiniMap
         position="bottom-right"
         pannable
         zoomable
         nodeColor={(n) => {
-          if (n.type === "group-box") return "#EEF2FF";
-          return n.id === selectedNodeId ? "#5B5BF6" : "#94A3B8";
+          if (n.type === "group-box") return colors.accentSoft;
+          return n.id === selectedNodeId ? colors.accent : colors.diagramLineDashed;
         }}
-        maskColor="rgba(241, 245, 249, 0.72)"
+        maskColor={`color-mix(in srgb, ${colors.bgApp} 72%, transparent)`}
       />
     </ReactFlow>
   );

@@ -9,8 +9,9 @@ import { extractNodeIdFromSvgElement, parseEdgeEndpoints } from "../src/renderer
 import { stageLabel } from "../src/renderer/src/components/architecture/stages.ts";
 import { toFriendlyError } from "../src/renderer/src/lib/errors.ts";
 import { AppError } from "../src/renderer/src/lib/api.ts";
+import { getTheme, setTheme, THEME_OPTIONS } from "../src/renderer/src/lib/theme.ts";
 import { ARCHITECTURE_TAB, isDirty, useApp } from "../src/renderer/src/store/app.ts";
-import { APP_CHANNELS } from "../src/shared/app.ts";
+import { APP_CHANNELS, DEFAULT_THEME_ID, isThemeId, THEME_CHROME } from "../src/shared/app.ts";
 
 async function listFilesRecursive(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -233,5 +234,70 @@ describe("CodeCosmic Frontend Store, Graph Layout & User-Facing Copy", () => {
         validIds,
       ),
     ).toEqual({ from: "external_user", to: "src_api_routes" });
+  });
+
+  it("keeps shared window chrome colors aligned with CSS theme tokens", async () => {
+    const css = await readFile(path.resolve(process.cwd(), "src/renderer/src/styles/global.css"), "utf8");
+    const rootBlock = css.match(/:root,[\s\S]*?\{([\s\S]*?)\r?\n\}/)?.[1] ?? "";
+    const readVar = (block: string, name: string): string | undefined =>
+      block.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))?.[1];
+
+    const baseBgApp = readVar(rootBlock, "--bg-app");
+    const baseSymbol = readVar(rootBlock, "--text-secondary");
+    expect(baseBgApp).toBeTruthy();
+    expect(baseSymbol).toBeTruthy();
+
+    for (const option of THEME_OPTIONS) {
+      const override = css.match(
+        new RegExp(`\\/\\*[^*]*\\*\\/\\s*\\[data-theme="${option.id}"\\]\\s*\\{([\\s\\S]*?)\\r?\\n\\}`),
+      )?.[1] ?? "";
+      const expectedBg = readVar(override, "--bg-app") ?? baseBgApp;
+      const expectedSymbol = readVar(override, "--text-secondary") ?? baseSymbol;
+
+      expect(THEME_CHROME[option.id]).toEqual({
+        bgApp: expectedBg,
+        symbolColor: expectedSymbol,
+        dark: option.dark,
+      });
+    }
+
+    expect(isThemeId("slate")).toBe(true);
+    expect(isThemeId("unknown")).toBe(false);
+  });
+
+  it("syncs theme selection to host window chrome and applies host theme fallback on init", async () => {
+    const originalInvoke = (globalThis as any).window.codecosmic.invoke;
+    const synced: unknown[] = [];
+    (globalThis as any).window.codecosmic.invoke = async (channel: string, payload?: unknown) => {
+      if (channel === APP_CHANNELS.SET_THEME) {
+        synced.push(payload);
+        return { ok: true, data: (payload as { theme: string }).theme };
+      }
+      if (channel === APP_CHANNELS.GET_SETTINGS) {
+        return {
+          ok: true,
+          data: {
+            provider: null,
+            modelId: null,
+            hasApiKey: false,
+            smartArchitecture: false,
+            theme: "night",
+          },
+        };
+      }
+      return originalInvoke(channel, payload);
+    };
+
+    try {
+      await useApp.getState().loadSettings();
+      expect(getTheme()).toBe("night");
+      expect(synced).toContainEqual({ theme: "night" });
+
+      setTheme("slate");
+      expect(getTheme()).toBe("slate");
+      expect(synced).toContainEqual({ theme: "slate" });
+    } finally {
+      setTheme(DEFAULT_THEME_ID);
+    }
   });
 });

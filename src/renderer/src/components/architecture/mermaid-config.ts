@@ -1,10 +1,13 @@
 import type { MermaidConfig } from "mermaid";
+import type { ThemeColors } from "../../lib/theme";
 
 export function buildMermaidConfig(options?: {
   backgroundColor?: string;
   layout?: "elk" | "dagre";
+  colors?: ThemeColors;
 }): MermaidConfig {
-  const backgroundColor = options?.backgroundColor ?? "#f9fafc";
+  const colors = options?.colors;
+  const backgroundColor = options?.backgroundColor ?? colors?.bgCanvas ?? "#f6f4ee";
   const layout = options?.layout ?? "elk";
 
   return {
@@ -25,16 +28,18 @@ export function buildMermaidConfig(options?: {
     },
     themeVariables: {
       background: backgroundColor,
-      primaryColor: "#eef2ff",
-      primaryBorderColor: "#334155",
-      primaryTextColor: "#0f172a",
-      lineColor: "#475569",
-      secondaryColor: "#f8fafc",
-      tertiaryColor: "#f1f5f9",
-      clusterBkg: "#f8fafc",
-      clusterBorder: "#cbd5e1",
-      edgeLabelBackground: "#ffffff",
-      fontFamily: "Inter, Segoe UI, PingFang SC, Microsoft YaHei, system-ui, sans-serif",
+      primaryColor: colors?.diagramNode ?? "#f1ede2",
+      primaryBorderColor: colors?.diagramNodeBorder ?? "#3a362f",
+      primaryTextColor: colors?.textPrimary ?? "#1c1a17",
+      textColor: colors?.textPrimary ?? "#1c1a17",
+      titleColor: colors?.textPrimary ?? "#1c1a17",
+      lineColor: colors?.diagramLine ?? "#6b655a",
+      secondaryColor: colors?.bgCanvas ?? "#f6f4ee",
+      tertiaryColor: colors?.bgApp ?? "#ebe7de",
+      clusterBkg: colors?.diagramCluster ?? "#f1eee6",
+      clusterBorder: colors?.diagramLineDashed ?? "#c3bba8",
+      edgeLabelBackground: colors?.bgSurface ?? "#fbfaf6",
+      fontFamily: "Segoe UI Variable Text, Segoe UI, PingFang SC, HarmonyOS Sans SC, Microsoft YaHei UI, system-ui, sans-serif",
     },
     themeCSS: `
       .clickable > * {
@@ -52,31 +57,29 @@ export function buildMermaidConfig(options?: {
       g.node.cc-selected > polygon,
       g.node.cc-selected > circle,
       g.node.cc-selected > path {
-        stroke: #5b5bf6 !important;
-        stroke-width: 2.8px !important;
-        filter: drop-shadow(0 0 8px rgba(91, 91, 246, 0.35));
+        stroke: ${colors?.accent ?? "#1e6b52"} !important;
+        stroke-width: 3px !important;
       }
       g.node.cc-related > rect,
       g.node.cc-related > polygon,
       g.node.cc-related > circle,
       g.node.cc-related > path {
-        stroke: #4f46e5 !important;
+        stroke: ${colors?.related ?? "#6f9c86"} !important;
         stroke-width: 2.2px !important;
       }
       g.node.cc-highlighted > rect,
       g.node.cc-highlighted > polygon,
       g.node.cc-highlighted > circle,
       g.node.cc-highlighted > path {
-        stroke: #5b5bf6 !important;
-        stroke-width: 2.6px !important;
-        filter: drop-shadow(0 0 10px rgba(91, 91, 246, 0.42));
+        stroke: ${colors?.mark ?? "#b7791f"} !important;
+        stroke-width: 3px !important;
       }
       g.node.cc-dimmed,
       g.cluster.cc-dimmed {
         opacity: 0.28;
       }
       path.cc-edge-active {
-        stroke: #5b5bf6 !important;
+        stroke: ${colors?.accent ?? "#1e6b52"} !important;
         stroke-width: 2.5px !important;
         opacity: 1 !important;
       }

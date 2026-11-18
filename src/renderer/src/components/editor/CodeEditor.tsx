@@ -7,7 +7,7 @@ import { monaco } from "../../lib/monaco";
 import { ARCHITECTURE_TAB, isDirty, useApp } from "../../store/app";
 
 const EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOptions = {
-  theme: "codecosmic-light",
+  theme: "codecosmic",
   fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace",
   fontSize: 13,
   lineHeight: 21,

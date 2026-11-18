@@ -178,7 +178,7 @@ export function exportDiagramSvg(svgElement: SVGSVGElement, filename: string): v
 export async function exportDiagramPng(
   svgElement: SVGSVGElement,
   filename: string,
-  backgroundColor = "#ffffff",
+  backgroundColor = "#fbfaf6",
 ): Promise<void> {
   const { width, height } = getSvgDimensions(svgElement);
   const scale = Math.min(3, 12000 / Math.max(width, 1), 12000 / Math.max(height, 1));

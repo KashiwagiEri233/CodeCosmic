@@ -1,4 +1,4 @@
-import { Clock, FolderOpen, Loader2, MessagesSquare, MousePointerClick, Network } from "lucide-react";
+import { Clock, FolderOpen, Loader2 } from "lucide-react";
 import { useApp } from "../../store/app";
 import { Logo } from "../common/Logo";
 
@@ -64,28 +64,20 @@ export function Welcome() {
         </section>
 
         <section className="welcome-features" aria-label="主要功能">
+          <h2>主要功能</h2>
           <article className="feature-card">
-            <div className="feature-icon is-blue">
-              <Network size={20} />
-            </div>
             <div>
               <h3>架构总览</h3>
               <p>打开项目后自动展示模块与依赖关系，一眼看清项目全貌。</p>
             </div>
           </article>
           <article className="feature-card">
-            <div className="feature-icon is-violet">
-              <MousePointerClick size={20} />
-            </div>
             <div>
               <h3>图码联动</h3>
               <p>单击模块查看职责与相关文件，双击直接打开源码并定位到对应位置。</p>
             </div>
           </article>
           <article className="feature-card">
-            <div className="feature-icon is-teal">
-              <MessagesSquare size={20} />
-            </div>
             <div>
               <h3>Agent 深度探索</h3>
               <p>用自然语言提问，回答附带源码出处，点击即可跳转到对应代码行。</p>

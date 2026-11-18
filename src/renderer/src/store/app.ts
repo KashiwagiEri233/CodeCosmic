@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { api } from "../lib/api";
 import { type FriendlyError, friendlyFromCode, toFriendlyError } from "../lib/errors";
 import { ancestorsOf, basename, flattenFiles, languageForPath } from "../lib/paths";
+import { hasStoredTheme, setTheme } from "../lib/theme";
 
 export const ARCHITECTURE_TAB = "architecture";
 
@@ -301,7 +302,11 @@ export const useApp = create<AppState>((set, get) => {
 
     async loadSettings() {
       try {
-        set({ settings: await api.getSettings() });
+        const settings = await api.getSettings();
+        set({ settings });
+        if (settings.theme && !hasStoredTheme()) {
+          setTheme(settings.theme);
+        }
       } catch {
         /* settings are optional */
       }

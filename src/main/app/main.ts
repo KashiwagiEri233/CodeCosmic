@@ -9,13 +9,23 @@ import {
   nativeTheme,
   shell,
 } from "electron";
-import { APP_CHANNELS, type IpcEnvelope, type SaveSettingsRequest } from "../../shared/app.ts";
+import {
+  APP_CHANNELS,
+  type IpcEnvelope,
+  isThemeId,
+  type SaveSettingsRequest,
+  type SetThemeRequest,
+  THEME_CHROME,
+  type ThemeId,
+} from "../../shared/app.ts";
 import { CodeCosmicBackend } from "../backend.ts";
 import { registerIpcHandlers } from "../ipc/handlers.ts";
 import { PersistenceService } from "../persistence/persistence-service.ts";
 import { SettingsService } from "./settings-service.ts";
 
 const mainDir = path.dirname(fileURLToPath(import.meta.url));
+/** 1px shorter than `.titlebar` (40px) so its 1px bottom border remains visible beneath the window controls. */
+const TITLEBAR_OVERLAY_HEIGHT = 39;
 
 app.setName("CodeCosmic");
 if (process.platform === "win32") {
@@ -24,6 +34,7 @@ if (process.platform === "win32") {
 
 let mainWindow: BrowserWindow | null = null;
 let backend: CodeCosmicBackend | null = null;
+let settingsService: SettingsService | null = null;
 
 function toEnvelopeError(error: unknown): IpcEnvelope<never> {
   if (error instanceof Error) {
@@ -61,8 +72,27 @@ function isTrustedSender(event: Electron.IpcMainInvokeEvent): boolean {
   return Boolean(mainWindow && event.sender === mainWindow.webContents);
 }
 
-function createWindow(): BrowserWindow {
+function applyWindowTheme(win: BrowserWindow | null, theme: ThemeId): void {
+  const chrome = THEME_CHROME[theme];
+  nativeTheme.themeSource = chrome.dark ? "dark" : "light";
+  if (!win || win.isDestroyed()) return;
+  win.setBackgroundColor(chrome.bgApp);
+  if (process.platform !== "darwin" && typeof win.setTitleBarOverlay === "function") {
+    try {
+      win.setTitleBarOverlay({
+        color: chrome.bgApp,
+        symbolColor: chrome.symbolColor,
+        height: TITLEBAR_OVERLAY_HEIGHT,
+      });
+    } catch {
+      // Window Controls Overlay may be unavailable on some window managers.
+    }
+  }
+}
+
+function createWindow(theme: ThemeId): BrowserWindow {
   const isMac = process.platform === "darwin";
+  const chrome = THEME_CHROME[theme];
   const win = new BrowserWindow({
     width: 1480,
     height: 920,
@@ -70,15 +100,15 @@ function createWindow(): BrowserWindow {
     minHeight: 640,
     show: false,
     title: "CodeCosmic",
-    backgroundColor: "#f6f7fb",
+    backgroundColor: chrome.bgApp,
     titleBarStyle: "hidden",
     ...(isMac
       ? { trafficLightPosition: { x: 14, y: 12 } }
       : {
           titleBarOverlay: {
-            color: "#f6f7fb",
-            symbolColor: "#475569",
-            height: 40,
+            color: chrome.bgApp,
+            symbolColor: chrome.symbolColor,
+            height: TITLEBAR_OVERLAY_HEIGHT,
           },
         }),
     webPreferences: {
@@ -119,9 +149,18 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
-async function bootstrap(): Promise<void> {
-  nativeTheme.themeSource = "light";
+function openMainWindow(theme: ThemeId): BrowserWindow {
+  const win = createWindow(theme);
+  win.on("closed", () => {
+    if (mainWindow === win) {
+      mainWindow = null;
+    }
+  });
+  mainWindow = win;
+  return win;
+}
 
+async function bootstrap(): Promise<void> {
   const dataDir = new PersistenceService().dataDir;
   const agentDir = path.join(dataDir, "pi-agent");
   const { mkdir } = await import("node:fs/promises");
@@ -135,6 +174,10 @@ async function bootstrap(): Promise<void> {
 
   const settings = new SettingsService(dataDir, modelRuntime);
   await settings.load();
+  settingsService = settings;
+
+  const initialTheme = settings.getTheme();
+  nativeTheme.themeSource = THEME_CHROME[initialTheme].dark ? "dark" : "light";
 
   backend = new CodeCosmicBackend({
     dataDir,
@@ -170,6 +213,14 @@ async function bootstrap(): Promise<void> {
   handleSafe(APP_CHANNELS.SAVE_SETTINGS, (_e, req: SaveSettingsRequest) =>
     settings.save(req),
   );
+  handleSafe(APP_CHANNELS.SET_THEME, async (_e, req: SetThemeRequest) => {
+    if (!isThemeId(req?.theme)) {
+      throw new Error("Invalid theme.");
+    }
+    const theme = await settings.setTheme(req.theme);
+    applyWindowTheme(mainWindow, theme);
+    return theme;
+  });
   handleSafe(APP_CHANNELS.LIST_MODELS, () => settings.listModels());
   handleSafe(APP_CHANNELS.REVEAL_IN_FOLDER, (_e, req: { workspaceId: string; path?: string }) => {
     const info = backend!.workspace.getWorkspaceRecord(req.workspaceId);
@@ -192,13 +243,10 @@ async function bootstrap(): Promise<void> {
     },
   }));
 
-  mainWindow = createWindow();
-  mainWindow.on("closed", () => {
-    mainWindow = null;
-  });
+  const win = openMainWindow(initialTheme);
 
   if (process.env.CODECOSMIC_SMOKE_TEST === "1") {
-    mainWindow.webContents.once("did-finish-load", () => {
+    win.webContents.once("did-finish-load", () => {
       console.log("CODECOSMIC_SMOKE_TEST_OK");
       setTimeout(() => app.quit(), 200);
     });
@@ -216,8 +264,8 @@ app.whenReady().then(bootstrap).catch((error) => {
 });
 
 app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0 && backend) {
-    mainWindow = createWindow();
+  if (BrowserWindow.getAllWindows().length === 0 && backend && settingsService) {
+    openMainWindow(settingsService.getTheme());
   }
 });
 

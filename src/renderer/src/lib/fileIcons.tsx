@@ -17,33 +17,33 @@ interface IconSpec {
 }
 
 const BY_EXT: Record<string, IconSpec> = {
-  ts: { icon: FileCode, color: "#3178c6" },
-  tsx: { icon: FileCode, color: "#3178c6" },
-  mts: { icon: FileCode, color: "#3178c6" },
-  cts: { icon: FileCode, color: "#3178c6" },
-  js: { icon: FileCode, color: "#d4a20b" },
-  jsx: { icon: FileCode, color: "#d4a20b" },
-  mjs: { icon: FileCode, color: "#d4a20b" },
-  cjs: { icon: FileCode, color: "#d4a20b" },
-  py: { icon: FileCode, color: "#3a75b0" },
-  go: { icon: FileCode, color: "#00a7d0" },
-  rs: { icon: FileCode, color: "#c2410c" },
-  java: { icon: FileCode, color: "#b45309" },
-  css: { icon: FileCode, color: "#7c3aed" },
-  scss: { icon: FileCode, color: "#c026d3" },
-  html: { icon: FileCode, color: "#ea580c" },
-  vue: { icon: FileCode, color: "#16a34a" },
-  json: { icon: FileJson, color: "#ca8a04" },
-  md: { icon: FileText, color: "#475569" },
-  txt: { icon: FileText, color: "#64748b" },
-  yml: { icon: FileCog, color: "#a855f7" },
-  yaml: { icon: FileCog, color: "#a855f7" },
-  toml: { icon: FileCog, color: "#a855f7" },
-  png: { icon: FileImage, color: "#0ea5e9" },
-  jpg: { icon: FileImage, color: "#0ea5e9" },
-  jpeg: { icon: FileImage, color: "#0ea5e9" },
-  gif: { icon: FileImage, color: "#0ea5e9" },
-  svg: { icon: FileImage, color: "#f59e0b" },
+  ts: { icon: FileCode, color: "#3d6a94" },
+  tsx: { icon: FileCode, color: "#3d6a94" },
+  mts: { icon: FileCode, color: "#3d6a94" },
+  cts: { icon: FileCode, color: "#3d6a94" },
+  js: { icon: FileCode, color: "#b58a1c" },
+  jsx: { icon: FileCode, color: "#b58a1c" },
+  mjs: { icon: FileCode, color: "#b58a1c" },
+  cjs: { icon: FileCode, color: "#b58a1c" },
+  py: { icon: FileCode, color: "#3f6d8f" },
+  go: { icon: FileCode, color: "#2f8296" },
+  rs: { icon: FileCode, color: "#a8431f" },
+  java: { icon: FileCode, color: "#9a5b1c" },
+  css: { icon: FileCode, color: "#8a4f6b" },
+  scss: { icon: FileCode, color: "#a8517f" },
+  html: { icon: FileCode, color: "#c4582a" },
+  vue: { icon: FileCode, color: "#4a7d3a" },
+  json: { icon: FileJson, color: "#b0821a" },
+  md: { icon: FileText, color: "#5b564c" },
+  txt: { icon: FileText, color: "#7a7367" },
+  yml: { icon: FileCog, color: "#8a6a8f" },
+  yaml: { icon: FileCog, color: "#8a6a8f" },
+  toml: { icon: FileCog, color: "#8a6a8f" },
+  png: { icon: FileImage, color: "#3d85a3" },
+  jpg: { icon: FileImage, color: "#3d85a3" },
+  jpeg: { icon: FileImage, color: "#3d85a3" },
+  gif: { icon: FileImage, color: "#3d85a3" },
+  svg: { icon: FileImage, color: "#c98a14" },
 };
 
 const CONFIG_NAMES = new Set([
@@ -59,13 +59,13 @@ const CONFIG_NAMES = new Set([
 export function FileIcon({ path, size = 15 }: { path: string; size?: number }) {
   const name = basename(path).toLowerCase();
   const spec: IconSpec = CONFIG_NAMES.has(name) && name !== "package.json"
-    ? { icon: FileCog, color: "#64748b" }
-    : (BY_EXT[extname(path)] ?? { icon: File, color: "#94a3b8" });
+    ? { icon: FileCog, color: "#7a7367" }
+    : (BY_EXT[extname(path)] ?? { icon: File, color: "#a69e8d" });
   const Icon = spec.icon;
   return <Icon size={size} color={spec.color} strokeWidth={1.8} aria-hidden="true" />;
 }
 
 export function FolderIcon({ open, size = 15 }: { open: boolean; size?: number }) {
   const Icon = open ? FolderOpen : Folder;
-  return <Icon size={size} color="#7c83f7" strokeWidth={1.8} aria-hidden="true" />;
+  return <Icon size={size} color="#8a7a55" strokeWidth={1.8} aria-hidden="true" />;
 }

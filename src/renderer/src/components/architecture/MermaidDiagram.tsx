@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { KIND_META } from "./ArchNode";
+import { readThemeColors, useThemeId } from "../../lib/theme";
 import { buildMermaidConfig, MERMAID_SVG_SANITIZE_OPTIONS } from "./mermaid-config";
 import {
   clampViewState,
@@ -287,7 +288,9 @@ export const MermaidDiagram = forwardRef<MermaidDiagramHandle, MermaidDiagramPro
       [fitDiagram],
     );
 
-    // Render Mermaid SVG whenever `chart` changes
+    const themeId = useThemeId();
+
+    // Render Mermaid SVG whenever `chart` or the colour scheme changes
     useEffect(() => {
       let cancelled = false;
 
@@ -304,7 +307,7 @@ export const MermaidDiagram = forwardRef<MermaidDiagramHandle, MermaidDiagramPro
         const renderTarget = createHiddenRenderTarget(containerWidth);
 
         const tryRender = async (layout: "elk" | "dagre") => {
-          mermaid.initialize(buildMermaidConfig({ layout }));
+          mermaid.initialize(buildMermaidConfig({ layout, colors: readThemeColors() }));
           target.removeAttribute("data-processed");
           const renderId = `cc-diagram-${Math.random().toString(36).slice(2)}`;
           const safeSource = sanitizeMermaidSourceForRender(chart);
@@ -348,7 +351,7 @@ export const MermaidDiagram = forwardRef<MermaidDiagramHandle, MermaidDiagramPro
       return () => {
         cancelled = true;
       };
-    }, [chart]);
+    }, [chart, themeId]);
 
     // Fit diagram after render and on container resize when visible
     useEffect(() => {
