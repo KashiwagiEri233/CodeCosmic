@@ -141,6 +141,7 @@ button:disabled {
 
 .agent-panel {
   flex-shrink: 0;
+  min-inline-size: 0;
   height: 100%;
   background: var(--bg-panel);
   border-left: 1px solid var(--border);
@@ -2293,6 +2294,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   width: 100%;
+  min-inline-size: 0;
   height: 100%;
   overflow: hidden;
 }
@@ -2380,7 +2382,11 @@ button:disabled {
 
 .agent-messages {
   flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -2452,6 +2458,8 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .chat-msg.is-user {
@@ -2464,6 +2472,7 @@ button:disabled {
   gap: 4px;
   font-size: 11px;
   color: var(--text-muted);
+  max-inline-size: 100%;
 }
 
 .chat-bubble.is-user {
@@ -2474,10 +2483,12 @@ button:disabled {
   border-radius: 12px 12px 3px 12px;
   font-size: 12.5px;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .chat-msg.is-assistant {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   padding: 10px 12px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -2494,6 +2505,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-inline-size: 0;
 }
 
 .tool-step {
@@ -2502,6 +2514,12 @@ button:disabled {
   gap: 6px;
   font-size: 11.5px;
   color: var(--text-secondary);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.tool-step svg {
+  flex-shrink: 0;
 }
 
 .chat-thinking {
@@ -2514,10 +2532,29 @@ button:disabled {
 }
 
 .chat-markdown {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--text-primary);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+.chat-markdown h1,
+.chat-markdown h2,
+.chat-markdown h3,
+.chat-markdown h4 {
+  margin: 10px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.chat-markdown h1:first-child,
+.chat-markdown h2:first-child,
+.chat-markdown h3:first-child,
+.chat-markdown h4:first-child {
+  margin-top: 0;
 }
 
 .chat-markdown p {
@@ -2540,6 +2577,7 @@ button:disabled {
   background: #f1f5f9;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+  max-inline-size: 100%;
   overflow-x: auto;
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -2551,18 +2589,80 @@ button:disabled {
   padding: 1px 4px;
   background: var(--bg-subtle);
   border-radius: 4px;
+  overflow-wrap: anywhere;
 }
 
 .chat-markdown pre code {
   padding: 0;
   background: transparent;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+.chat-table-wrap {
+  margin: 8px 0;
+  max-inline-size: 100%;
+  max-block-size: min(420px, 60vh);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.chat-table-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.chat-markdown table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.chat-markdown thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.chat-markdown th,
+.chat-markdown td {
+  padding: 6px 8px;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.chat-markdown th:last-child,
+.chat-markdown td:last-child {
+  border-right: none;
+}
+
+.chat-markdown tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.chat-markdown th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.chat-markdown td .inline-citation {
+  margin: 1px 2px 1px 0;
 }
 
 .inline-citation {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 6px;
+  padding: 2px 6px;
   margin: 0 1px;
   border-radius: 4px;
   border: 1px solid var(--accent-border);
@@ -2570,7 +2670,19 @@ button:disabled {
   color: var(--accent);
   font-family: var(--font-mono);
   font-size: 11.5px;
+  line-height: 1.4;
+  text-align: start;
   vertical-align: baseline;
+  max-inline-size: 100%;
+}
+
+.inline-citation svg {
+  flex-shrink: 0;
+}
+
+.inline-citation span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .inline-citation:hover {
@@ -2598,19 +2710,79 @@ button:disabled {
 .citations-box {
   padding-top: 6px;
   border-top: 1px solid var(--border);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.citations-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 5px;
+  margin: -2px -5px 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  user-select: none;
+  color: var(--text-secondary);
+}
+
+.citations-summary::-webkit-details-marker {
+  display: none;
+}
+
+.citations-summary:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.citations-summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.citations-chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transform: rotate(0deg);
+}
+
+.citations-box[open] > .citations-summary .citations-chevron {
+  transform: rotate(90deg);
 }
 
 .citations-title {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
-  color: var(--text-muted);
-  margin-bottom: 5px;
+  color: inherit;
+}
+
+.citations-box::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.citations-box:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .citations-chevron {
+    transition: transform 0.18s ease;
+  }
+
+  .citations-box::details-content {
+    transition: block-size 0.2s ease, content-visibility 0.2s ease;
+    transition-behavior: allow-discrete;
+  }
 }
 
 .citations-list {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
+  padding-top: 7px;
 }
 
 .citation-pill {
@@ -2623,6 +2795,8 @@ button:disabled {
   border-radius: 6px;
   font-size: 11.5px;
   color: var(--text-primary);
+  max-inline-size: 100%;
+  text-align: start;
 }
 
 .citation-pill:hover {
@@ -2631,9 +2805,16 @@ button:disabled {
   color: var(--accent);
 }
 
+.citation-pill svg,
+.citation-version {
+  flex-shrink: 0;
+}
+
 .citation-name {
   font-family: var(--font-mono);
   font-weight: 500;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .citation-version {

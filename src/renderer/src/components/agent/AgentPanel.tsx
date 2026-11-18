@@ -2,6 +2,7 @@ import type { AgentCitation, AgentGraphAction } from "@shared/agent";
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronRight,
   FileCode,
   FolderGit2,
   Loader2,
@@ -399,6 +400,18 @@ function MessageItem({
           <Markdown
             remarkPlugins={[remarkGfm]}
             components={{
+              table({ children, ...props }) {
+                return (
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="信息表格"
+                    className="chat-table-wrap"
+                  >
+                    <table {...props}>{children}</table>
+                  </div>
+                );
+              },
               code({ className, children, ...props }) {
                 const raw = String(children).replace(/\n$/, "");
                 const isBlock = Boolean(className) || raw.includes("\n");
@@ -456,8 +469,12 @@ function MessageItem({
       )}
 
       {message.citations.length > 0 && (
-        <div className="citations-box">
-          <div className="citations-title">源码引用</div>
+        <details className="citations-box">
+          <summary className="citations-summary">
+            <ChevronRight size={13} aria-hidden="true" className="citations-chevron" />
+            <span className="citations-title">源码引用</span>
+            <span className="count-badge">{message.citations.length}</span>
+          </summary>
           <div className="citations-list">
             {message.citations.map((c: AgentCitation) => {
               const range =
@@ -485,7 +502,7 @@ function MessageItem({
               );
             })}
           </div>
-        </div>
+        </details>
       )}
 
       {message.status === "stopped" && <div className="chat-stopped">已停止生成</div>}
