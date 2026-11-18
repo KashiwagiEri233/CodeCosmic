@@ -42,6 +42,14 @@ export function buildMermaidConfig(options?: {
       fontFamily: "Segoe UI Variable Text, Segoe UI, PingFang SC, HarmonyOS Sans SC, Microsoft YaHei UI, system-ui, sans-serif",
     },
     themeCSS: `
+      g.node > rect {
+        rx: 8px;
+        ry: 8px;
+      }
+      g.cluster > rect {
+        rx: 10px;
+        ry: 10px;
+      }
       .clickable > * {
         transform-box: fill-box;
         transform-origin: center;
