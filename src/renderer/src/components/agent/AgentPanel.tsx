@@ -183,7 +183,7 @@ export function AgentPanel() {
             className="icon-button is-small"
             aria-label="AI 模型设置"
             title="AI 模型设置"
-            onClick={() => openSettings(true)}
+            onClick={() => openSettings(true, "models")}
           >
             <Settings size={14} />
           </button>
@@ -279,7 +279,7 @@ export function AgentPanel() {
                 void openFile(path, { startLine, endLine })
               }
               onApplyActions={(actions) => applyGraphActions(actions, { reveal: true })}
-              onOpenSettings={() => openSettings(true)}
+              onOpenSettings={() => openSettings(true, "models")}
               onRetry={(questionText) => void askAgent(questionText)}
               previousQuestion={findPreviousUserText(messages, msg.id)}
             />

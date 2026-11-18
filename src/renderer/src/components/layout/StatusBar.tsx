@@ -82,8 +82,12 @@ export function StatusBar() {
         <button
           type="button"
           className="statusbar-item is-button"
-          onClick={() => openSettings(true)}
-          title="AI 模型设置"
+          onClick={() => openSettings(true, "models")}
+          title={
+            settings?.provider && settings.modelId
+              ? `${settings.provider} / ${settings.modelId}（点击配置）`
+              : "AI 模型设置"
+          }
         >
           <Sparkles size={13} className={modelLabel ? "text-accent" : undefined} />
           {modelLabel ? modelLabel : "AI 模型未设置"}

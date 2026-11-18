@@ -11,8 +11,10 @@ import {
 } from "electron";
 import {
   APP_CHANNELS,
+  type DeleteProviderRequest,
   type IpcEnvelope,
   isThemeId,
+  type SaveProviderRequest,
   type SaveSettingsRequest,
   type SetThemeRequest,
   THEME_CHROME,
@@ -213,6 +215,20 @@ async function bootstrap(): Promise<void> {
   handleSafe(APP_CHANNELS.SAVE_SETTINGS, (_e, req: SaveSettingsRequest) =>
     settings.save(req),
   );
+  handleSafe(APP_CHANNELS.SAVE_PROVIDER, (_e, req: SaveProviderRequest) =>
+    settings.saveProvider(req),
+  );
+  handleSafe(APP_CHANNELS.DELETE_PROVIDER, (_e, req: DeleteProviderRequest) =>
+    settings.deleteProvider(req.id),
+  );
+  handleSafe(APP_CHANNELS.OPEN_CONFIG_FILE, async () => {
+    const filePath = await settings.ensurePersistedFile();
+    const err = await shell.openPath(filePath);
+    if (err) {
+      shell.showItemInFolder(filePath);
+    }
+    return true;
+  });
   handleSafe(APP_CHANNELS.SET_THEME, async (_e, req: SetThemeRequest) => {
     if (!isThemeId(req?.theme)) {
       throw new Error("Invalid theme.");

@@ -2,9 +2,12 @@ import type { AgentContextState, AgentPromptRequest, AgentResponse, AgentStreamE
 import {
   APP_CHANNELS,
   type AppSettings,
+  type DeleteProviderResult,
   type IpcEnvelope,
   type ModelCatalog,
   type PlatformInfo,
+  type SaveProviderRequest,
+  type SaveProviderResult,
   type SaveSettingsRequest,
   type ThemeId,
 } from "@shared/app";
@@ -66,6 +69,9 @@ export const api = {
   selectFolder: () => call<string | null>(APP_CHANNELS.SELECT_FOLDER),
   getSettings: () => call<AppSettings>(APP_CHANNELS.GET_SETTINGS),
   saveSettings: (req: SaveSettingsRequest) => call<AppSettings>(APP_CHANNELS.SAVE_SETTINGS, req),
+  saveProvider: (req: SaveProviderRequest) => call<SaveProviderResult>(APP_CHANNELS.SAVE_PROVIDER, req),
+  deleteProvider: (id: string) => call<DeleteProviderResult>(APP_CHANNELS.DELETE_PROVIDER, { id }),
+  openConfigFile: () => call<boolean>(APP_CHANNELS.OPEN_CONFIG_FILE),
   setTheme: (theme: ThemeId) => call<ThemeId>(APP_CHANNELS.SET_THEME, { theme }),
   listModels: () => call<ModelCatalog>(APP_CHANNELS.LIST_MODELS),
   revealInFolder: (workspaceId: string, path?: string) =>

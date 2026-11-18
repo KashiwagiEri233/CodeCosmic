@@ -296,8 +296,17 @@ describe("CodeCosmic Frontend Store, Graph Layout & User-Facing Copy", () => {
       setTheme("slate");
       expect(getTheme()).toBe("slate");
       expect(synced).toContainEqual({ theme: "slate" });
+
+      useApp.getState().openSettings(true, "models");
+      expect(useApp.getState().settingsOpen).toBe(true);
+      expect(useApp.getState().settingsTab).toBe("models");
+      useApp.getState().setSettingsTab("about");
+      expect(useApp.getState().settingsTab).toBe("about");
+      useApp.getState().openSettings(false);
+      expect(useApp.getState().settingsOpen).toBe(false);
     } finally {
       setTheme(DEFAULT_THEME_ID);
+      useApp.getState().openSettings(false, "general");
     }
   });
 });

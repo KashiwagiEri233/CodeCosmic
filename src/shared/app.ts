@@ -7,11 +7,29 @@ export const APP_CHANNELS = {
   SELECT_FOLDER: "app:selectFolder",
   GET_SETTINGS: "app:getSettings",
   SAVE_SETTINGS: "app:saveSettings",
+  SAVE_PROVIDER: "app:saveProvider",
+  DELETE_PROVIDER: "app:deleteProvider",
+  OPEN_CONFIG_FILE: "app:openConfigFile",
   LIST_MODELS: "app:listModels",
   REVEAL_IN_FOLDER: "app:revealInFolder",
   GET_PLATFORM: "app:getPlatform",
   SET_THEME: "app:setTheme",
 } as const;
+
+export type SettingsTab = "general" | "models" | "about";
+
+export const CUSTOM_PROVIDER_APIS = [
+  "openai-completions",
+  "openai-responses",
+  "anthropic-messages",
+  "google-generative-ai",
+] as const;
+
+export type CustomProviderApi = (typeof CUSTOM_PROVIDER_APIS)[number];
+
+export function isCustomProviderApi(value: unknown): value is CustomProviderApi {
+  return typeof value === "string" && (CUSTOM_PROVIDER_APIS as readonly string[]).includes(value);
+}
 
 export type ThemeId = "paper" | "cinnabar" | "slate" | "night";
 
@@ -46,10 +64,68 @@ export interface ModelOption {
   configured: boolean;
 }
 
+export interface CustomModelSpec {
+  id: string;
+  name?: string;
+  reasoning?: boolean;
+  contextWindow?: number;
+  maxTokens?: number;
+}
+
 export interface ProviderOption {
   id: string;
   name: string;
   configured: boolean;
+  /** True when created by the user rather than built into the catalog. */
+  custom?: boolean;
+  /** True when the user saved a key, endpoint override, or custom models for this provider. */
+  saved?: boolean;
+  /** True when an encrypted API key is saved in local settings. */
+  hasSavedKey?: boolean;
+  /** Credential source when configured. */
+  authSource?: "saved" | "env";
+  /** Effective base URL (overridden or custom). */
+  baseUrl?: string;
+  /** Built-in default base URL (if known). */
+  defaultBaseUrl?: string;
+  /** Protocol used by custom providers. */
+  api?: CustomProviderApi;
+  /** User-configured models (full list for custom providers, or additional models for built-ins). */
+  customModels?: CustomModelSpec[];
+}
+
+export interface SaveProviderRequest {
+  /** Existing provider ID (built-in or custom). Omit to create a new custom provider. */
+  id?: string;
+  /** Display name (required for custom providers). */
+  name?: string;
+  /** True when saving a user-defined custom provider. */
+  custom?: boolean;
+  /** API protocol for custom providers. */
+  api?: CustomProviderApi;
+  /** Custom endpoint URL (required for custom providers, optional override for built-ins). */
+  baseUrl?: string;
+  /** `undefined` preserves existing saved key; empty string clears it; non-empty replaces it. */
+  apiKey?: string;
+  /** Custom models (full list for custom providers, extra models for built-ins). */
+  models?: CustomModelSpec[];
+  /** Optional model ID to activate immediately after saving. */
+  activateModelId?: string;
+}
+
+export interface DeleteProviderRequest {
+  id: string;
+}
+
+export interface SaveProviderResult {
+  provider: ProviderOption;
+  settings: AppSettings;
+  catalog: ModelCatalog;
+}
+
+export interface DeleteProviderResult {
+  settings: AppSettings;
+  catalog: ModelCatalog;
 }
 
 export interface ModelCatalog {

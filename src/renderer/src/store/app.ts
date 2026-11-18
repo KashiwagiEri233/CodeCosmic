@@ -1,5 +1,5 @@
 import type { AgentCitation, AgentGraphAction, AgentResponse, AgentStreamEvent } from "@shared/agent";
-import type { AppSettings } from "@shared/app";
+import type { AppSettings, SettingsTab } from "@shared/app";
 import type { AnalysisProgressEvent, AnalysisStage, ArchitectureSnapshot } from "@shared/graph";
 import type { FileTreeNode, GitStatusInfo, RecentWorkspaceEntry, WorkspaceInfo } from "@shared/workspace";
 import { create } from "zustand";
@@ -153,6 +153,7 @@ export interface AppState extends Layout {
   sidebarView: SidebarView;
   settings: AppSettings | null;
   settingsOpen: boolean;
+  settingsTab: SettingsTab;
   toasts: Toast[];
   confirmRequest: ConfirmRequest | null;
   searchFocusNonce: number;
@@ -198,7 +199,8 @@ export interface AppState extends Layout {
   setSidebarWidth: (width: number) => void;
   setAgentWidth: (width: number) => void;
   setLayoutDirection: (dir: "LR" | "TB") => void;
-  openSettings: (open?: boolean) => void;
+  openSettings: (open?: boolean, tab?: SettingsTab) => void;
+  setSettingsTab: (tab: SettingsTab) => void;
   loadSettings: () => Promise<void>;
   setSettings: (settings: AppSettings) => void;
   pushToast: (toast: Omit<Toast, "id">) => void;
@@ -284,6 +286,7 @@ export const useApp = create<AppState>((set, get) => {
     sidebarView: "explorer",
     settings: null,
     settingsOpen: false,
+    settingsTab: "general",
     toasts: [],
     confirmRequest: null,
     searchFocusNonce: 0,
@@ -969,8 +972,15 @@ export const useApp = create<AppState>((set, get) => {
       persistLayout();
     },
 
-    openSettings(open = true) {
-      set({ settingsOpen: open });
+    openSettings(open = true, tab) {
+      set((s) => ({
+        settingsOpen: open,
+        settingsTab: tab ?? s.settingsTab,
+      }));
+    },
+
+    setSettingsTab(tab) {
+      set({ settingsTab: tab });
     },
 
     pushToast(toast) {

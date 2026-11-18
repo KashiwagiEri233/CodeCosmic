@@ -204,7 +204,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
               <RefreshCw size={14} /> 重试
             </button>
             {analysis.error?.needsSettings && (
-              <button type="button" className="button" onClick={() => openSettings(true)}>
+              <button type="button" className="button" onClick={() => openSettings(true, "models")}>
                 <Settings size={14} /> 打开设置
               </button>
             )}

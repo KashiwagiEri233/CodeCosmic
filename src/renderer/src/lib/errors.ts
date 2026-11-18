@@ -57,6 +57,23 @@ const MESSAGES: Record<string, Omit<FriendlyError, "code">> = {
     title: "桌面服务不可用",
     detail: "请在 CodeCosmic 桌面应用中打开。",
   },
+  MISSING_PROVIDER_NAME: {
+    title: "请填写提供商名称",
+  },
+  INVALID_PROVIDER_API: {
+    title: "请选择有效的接口协议",
+  },
+  INVALID_PROVIDER_BASE_URL: {
+    title: "接口地址格式不正确",
+    detail: "请输入有效的 http:// 或 https:// 接口地址。",
+  },
+  MISSING_PROVIDER_MODELS: {
+    title: "请至少添加一个模型 ID",
+  },
+  PROVIDER_ID_CONFLICT: {
+    title: "提供商标识冲突",
+    detail: "该标识与内置提供商重名，请更换提供商名称。",
+  },
 };
 
 const BY_NAME: Record<string, Omit<FriendlyError, "code">> = {

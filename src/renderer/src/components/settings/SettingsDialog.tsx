@@ -1,95 +1,218 @@
-import type { ModelCatalog } from "@shared/app";
-import { Check, CheckCircle2, KeyRound, Loader2, Sparkles, X } from "lucide-react";
+import type { ModelCatalog, PlatformInfo, ProviderOption, SettingsTab } from "@shared/app";
+import {
+  Check,
+  Database,
+  FileText,
+  Keyboard,
+  Plus,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { toFriendlyError } from "../../lib/errors";
 import { setTheme, THEME_OPTIONS, useThemeId } from "../../lib/theme";
 import { useApp } from "../../store/app";
+import { ProviderEditor } from "./ProviderEditor";
+
+const FEATURED_BUILTIN_ORDER = ["deepseek", "openai", "anthropic", "google"] as const;
+
+const NAV_ITEMS: ReadonlyArray<{ id: SettingsTab; label: string; icon: typeof Database }> = [
+  { id: "general", label: "通用设置", icon: SlidersHorizontal },
+  { id: "models", label: "模型", icon: Database },
+  { id: "about", label: "快捷键与关于", icon: Keyboard },
+];
+
+const SHORTCUTS: ReadonlyArray<{ keys: string; desc: string }> = [
+  { keys: "Ctrl + O", desc: "打开项目文件夹" },
+  { keys: "Ctrl + ,", desc: "打开设置" },
+  { keys: "Ctrl + S", desc: "保存当前文件" },
+  { keys: "Ctrl + Alt + S", desc: "保存全部已修改文件" },
+  { keys: "Ctrl + Shift + E", desc: "切换到资源管理器" },
+  { keys: "Ctrl + Shift + F", desc: "在项目中搜索" },
+  { keys: "Ctrl + B", desc: "显示或隐藏侧边栏" },
+  { keys: "Ctrl + J", desc: "显示或隐藏 Agent 面板" },
+  { keys: "Ctrl + L", desc: "聚焦到问答输入框" },
+  { keys: "Ctrl + 1", desc: "切换到架构图标签页" },
+];
+
+type EditorState =
+  | { mode: "add" }
+  | { mode: "edit"; providerId: string }
+  | null;
 
 export function SettingsDialog() {
   const open = useApp((s) => s.settingsOpen);
+  const settingsTab = useApp((s) => s.settingsTab);
   const settings = useApp((s) => s.settings);
   const openSettings = useApp((s) => s.openSettings);
+  const setSettingsTab = useApp((s) => s.setSettingsTab);
   const setSettings = useApp((s) => s.setSettings);
   const pushToast = useApp((s) => s.pushToast);
+  const confirm = useApp((s) => s.confirm);
   const themeId = useThemeId();
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [catalog, setCatalog] = useState<ModelCatalog>({ providers: [], models: [] });
-  const [provider, setProvider] = useState<string>("");
-  const [modelId, setModelId] = useState<string>("");
-  const [apiKey, setApiKey] = useState<string>("");
-  const [clearKey, setClearKey] = useState(false);
-  const [smartArchitecture, setSmartArchitecture] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [platformInfo, setPlatformInfo] = useState<PlatformInfo | null>(null);
+  const [editor, setEditor] = useState<EditorState>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open) {
+      setEditor(null);
       if (!dialog.open) dialog.showModal();
-      void Promise.all([api.getSettings(), api.listModels()])
-        .then(([curr, cat]) => {
+      void Promise.all([api.getSettings(), api.listModels(), api.getPlatform()])
+        .then(([curr, cat, plat]) => {
           setSettings(curr);
           setCatalog(cat);
-          const nextProvider =
-            curr.provider ??
-            cat.providers.find((p) => p.configured)?.id ??
-            cat.providers[0]?.id ??
-            "";
-          setProvider(nextProvider);
-          const providerModels = cat.models.filter((m) => m.provider === nextProvider);
-          const nextModel =
-            curr.modelId && providerModels.some((m) => m.id === curr.modelId)
-              ? curr.modelId
-              : (providerModels[0]?.id ?? "");
-          setModelId(nextModel);
-          setSmartArchitecture(curr.smartArchitecture);
-          setApiKey("");
-          setClearKey(false);
+          setPlatformInfo(plat);
         })
         .catch(() => undefined);
     } else if (dialog.open) {
+      setEditor(null);
       dialog.close();
     }
   }, [open, setSettings]);
 
-  const modelsForProvider = useMemo(
-    () => catalog.models.filter((m) => m.provider === provider),
-    [catalog.models, provider],
+  const activeProvider = settings?.provider ?? null;
+  const activeModelId = settings?.modelId ?? null;
+  const smartArchitecture = settings?.smartArchitecture ?? true;
+
+  const activeProviderOption = useMemo(
+    () => (activeProvider ? catalog.providers.find((p) => p.id === activeProvider) : undefined),
+    [catalog.providers, activeProvider],
   );
 
-  const selectedProviderInfo = useMemo(
-    () => catalog.providers.find((p) => p.id === provider),
-    [catalog.providers, provider],
+  const modelsByProvider = useMemo(() => {
+    const map = new Map<string, ModelCatalog["models"]>();
+    for (const m of catalog.models) {
+      const list = map.get(m.provider);
+      if (list) list.push(m);
+      else map.set(m.provider, [m]);
+    }
+    return map;
+  }, [catalog.models]);
+
+  const visibleProviderCards = useMemo(() => {
+    const featuredRank = new Map<string, number>(
+      FEATURED_BUILTIN_ORDER.map((id, idx) => [id, idx]),
+    );
+    const builtins: ProviderOption[] = [];
+    const customs: ProviderOption[] = [];
+
+    for (const p of catalog.providers) {
+      if (p.custom) {
+        customs.push(p);
+      } else if (p.configured || p.saved || p.id === activeProvider || featuredRank.has(p.id)) {
+        builtins.push(p);
+      }
+    }
+
+    builtins.sort((a, b) => {
+      const ra = featuredRank.get(a.id) ?? 999;
+      const rb = featuredRank.get(b.id) ?? 999;
+      if (ra !== rb) return ra - rb;
+      return a.name.localeCompare(b.name);
+    });
+    customs.sort((a, b) => a.name.localeCompare(b.name));
+    return [...builtins, ...customs];
+  }, [catalog.providers, activeProvider]);
+
+  const configuredProviders = useMemo(
+    () => catalog.providers.filter((p) => p.configured && (modelsByProvider.get(p.id)?.length ?? 0) > 0),
+    [catalog.providers, modelsByProvider],
+  );
+  const unconfiguredProviders = useMemo(
+    () => catalog.providers.filter((p) => !p.configured && (modelsByProvider.get(p.id)?.length ?? 0) > 0),
+    [catalog.providers, modelsByProvider],
   );
 
-  const handleProviderChange = (nextProvider: string) => {
-    setProvider(nextProvider);
-    const list = catalog.models.filter((m) => m.provider === nextProvider);
-    setModelId(list[0]?.id ?? "");
-    setApiKey("");
-    setClearKey(false);
-  };
+  const activeProviderModels = useMemo(
+    () => (activeProvider ? (modelsByProvider.get(activeProvider) ?? []) : []),
+    [modelsByProvider, activeProvider],
+  );
 
-  const handleSave = async () => {
-    setSaving(true);
+  const updateActiveSelection = async (nextProvider: string | null, nextModelId: string | null, nextSmart = smartArchitecture) => {
     try {
       const updated = await api.saveSettings({
-        provider: provider || null,
-        modelId: modelId || null,
-        apiKey: clearKey ? "" : apiKey.trim() ? apiKey.trim() : undefined,
-        smartArchitecture,
+        provider: nextProvider,
+        modelId: nextModelId,
+        smartArchitecture: nextSmart,
       });
       setSettings(updated);
-      openSettings(false);
-      pushToast({ kind: "success", title: "设置已保存" });
     } catch (error) {
       const fe = toFriendlyError(error, "无法保存设置。");
       pushToast({ kind: "error", title: fe.title, detail: fe.detail });
-    } finally {
-      setSaving(false);
     }
+  };
+
+  const handleActiveProviderChange = (nextId: string) => {
+    if (!nextId) {
+      void updateActiveSelection(null, null);
+      return;
+    }
+    const list = modelsByProvider.get(nextId) ?? [];
+    void updateActiveSelection(nextId, list[0]?.id ?? null);
+  };
+
+  const handleActivateProviderCard = (p: ProviderOption) => {
+    const list = modelsByProvider.get(p.id) ?? [];
+    const targetModel = list[0]?.id ?? null;
+    void updateActiveSelection(p.id, targetModel);
+    pushToast({ kind: "success", title: `已切换默认供应商为「${p.name}」` });
+  };
+
+  const handleDeleteProvider = async (p: ProviderOption) => {
+    const confirmed = await confirm({
+      title: p.custom ? `删除提供商「${p.name}」` : `清除「${p.name}」配置`,
+      message: p.custom
+        ? `将移除自定义提供商「${p.name}」及其保存的 API 密钥。`
+        : `将清除「${p.name}」在本地保存的 API 密钥与自定义端点设置。`,
+      buttons: [
+        { id: "cancel", label: "取消" },
+        { id: "delete", label: p.custom ? "删除" : "清除", variant: "danger" },
+      ],
+    });
+    if (confirmed !== "delete") return;
+
+    try {
+      const res = await api.deleteProvider(p.id);
+      setSettings(res.settings);
+      setCatalog(res.catalog);
+      pushToast({
+        kind: "success",
+        title: p.custom ? `已删除「${p.name}」` : `已清除「${p.name}」配置`,
+      });
+    } catch (error) {
+      const fe = toFriendlyError(error, "无法删除提供商配置。");
+      pushToast({ kind: "error", title: fe.title, detail: fe.detail });
+    }
+  };
+
+  const handleOpenConfigFile = async () => {
+    try {
+      await api.openConfigFile();
+    } catch (error) {
+      const fe = toFriendlyError(error, "无法打开配置文件。");
+      pushToast({ kind: "error", title: fe.title, detail: fe.detail });
+    }
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowDown") nextIdx = (idx + 1) % NAV_ITEMS.length;
+    else if (e.key === "ArrowUp") nextIdx = (idx - 1 + NAV_ITEMS.length) % NAV_ITEMS.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = NAV_ITEMS.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextTab = NAV_ITEMS[nextIdx]!;
+    setEditor(null);
+    setSettingsTab(nextTab.id);
+    const el = document.getElementById(`settings-tab-${nextTab.id}`);
+    el?.focus();
   };
 
   return (
@@ -97,189 +220,353 @@ export function SettingsDialog() {
       ref={dialogRef}
       className="dialog settings-dialog"
       aria-labelledby="settings-dialog-title"
+      {...({ closedby: editor ? "closerequest" : "any" } as Record<string, string>)}
       onClose={(e) => {
         e.currentTarget.returnValue = "";
+        setEditor(null);
         if (useApp.getState().settingsOpen) openSettings(false);
       }}
     >
       {open && (
-        <form
-          method="dialog"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleSave();
-          }}
-        >
-          <div className="dialog-header">
-            <div className="dialog-header-title">
-              <Sparkles size={17} className="text-accent" />
-              <h2 id="settings-dialog-title" className="dialog-title">
-                AI 与偏好设置
-              </h2>
+        <div className="settings-shell">
+          <header className="settings-topbar">
+            <h2 id="settings-dialog-title" className="settings-topbar-title">
+              设置
+            </h2>
+            <div className="settings-topbar-actions">
+              <button
+                type="button"
+                className="settings-config-btn"
+                onClick={() => void handleOpenConfigFile()}
+              >
+                <FileText size={13} />
+                打开配置文件
+              </button>
+              <button
+                type="button"
+                className="icon-button is-small"
+                aria-label="关闭设置"
+                onClick={() => openSettings(false)}
+              >
+                <X size={15} />
+              </button>
             </div>
-            <button
-              type="button"
-              className="icon-button is-small"
-              aria-label="关闭设置"
-              onClick={() => openSettings(false)}
+          </header>
+
+          <div className="settings-layout">
+            <nav
+              className="settings-nav"
+              role="tablist"
+              aria-orientation="vertical"
+              aria-label="设置分类"
             >
-              <X size={15} />
-            </button>
-          </div>
-
-          <div className="settings-body">
-            <div className="field" role="radiogroup" aria-labelledby="settings-theme-label">
-              <div className="field-label-row">
-                <span id="settings-theme-label" className="field-label">
-                  界面配色
-                </span>
-                <span className="field-hint">选择后立即生效</span>
-              </div>
-              <div className="theme-grid">
-                {THEME_OPTIONS.map((option) => (
+              {NAV_ITEMS.map((item, idx) => {
+                const Icon = item.icon;
+                const active = settingsTab === item.id;
+                return (
                   <button
-                    key={option.id}
+                    key={item.id}
+                    id={`settings-tab-${item.id}`}
                     type="button"
-                    role="radio"
-                    aria-checked={themeId === option.id}
-                    data-theme={option.id}
-                    className={`theme-card${themeId === option.id ? " is-selected" : ""}`}
-                    onClick={() => setTheme(option.id)}
+                    role="tab"
+                    aria-selected={active}
+                    tabIndex={active ? 0 : -1}
+                    className={`settings-nav-item${active ? " is-active" : ""}`}
+                    onClick={() => {
+                      setEditor(null);
+                      setSettingsTab(item.id);
+                    }}
+                    onKeyDown={(e) => handleTabKeyDown(e, idx)}
                   >
-                    <span className="theme-preview" aria-hidden="true">
-                      <span className="theme-preview-side">
-                        <i />
-                        <i />
-                        <i />
-                      </span>
-                      <span className="theme-preview-main">
-                        <i />
-                        <i />
-                        <i />
-                      </span>
-                    </span>
-                    <span className="theme-card-name">
-                      {option.label}
-                      {themeId === option.id ? <Check size={13} /> : null}
-                    </span>
-                    <span className="theme-card-desc">{option.description}</span>
+                    <Icon size={15} />
+                    <span>{item.label}</span>
                   </button>
-                ))}
-              </div>
-            </div>
+                );
+              })}
+            </nav>
 
-            <div className="field">
-              <label htmlFor="settings-provider">AI 服务提供方</label>
-              <select
-                id="settings-provider"
-                autoFocus
-                value={provider}
-                onChange={(e) => handleProviderChange(e.target.value)}
-              >
-                {catalog.providers.length === 0 ? (
-                  <option value="">暂无可用服务提供方</option>
-                ) : (
-                  catalog.providers.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} {p.configured ? "（已就绪）" : ""}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
+            <section
+              className="settings-pane"
+              role="tabpanel"
+              aria-labelledby={`settings-tab-${settingsTab}`}
+            >
+              {settingsTab === "general" && (
+                <div className="settings-section">
+                  <div className="settings-pane-header">
+                    <h3 className="settings-section-title">通用设置</h3>
+                    <p className="settings-section-desc">调整界面配色方案与项目架构梳理偏好。</p>
+                  </div>
 
-            <div className="field">
-              <label htmlFor="settings-model">对话与分析模型</label>
-              <select
-                id="settings-model"
-                value={modelId}
-                onChange={(e) => setModelId(e.target.value)}
-                disabled={modelsForProvider.length === 0}
-              >
-                {modelsForProvider.length === 0 ? (
-                  <option value="">当前提供方下无可选模型</option>
-                ) : (
-                  modelsForProvider.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
+                  <div className="field" role="radiogroup" aria-labelledby="settings-theme-label">
+                    <div className="field-label-row">
+                      <span id="settings-theme-label" className="field-label">
+                        界面配色
+                      </span>
+                      <span className="field-hint">选择后立即生效</span>
+                    </div>
+                    <div className="theme-grid">
+                      {THEME_OPTIONS.map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={themeId === option.id}
+                          data-theme={option.id}
+                          className={`theme-card${themeId === option.id ? " is-selected" : ""}`}
+                          onClick={() => setTheme(option.id)}
+                        >
+                          <span className="theme-preview" aria-hidden="true">
+                            <span className="theme-preview-side">
+                              <i />
+                              <i />
+                              <i />
+                            </span>
+                            <span className="theme-preview-main">
+                              <i />
+                              <i />
+                              <i />
+                            </span>
+                          </span>
+                          <span className="theme-card-name">
+                            {option.label}
+                            {themeId === option.id ? <Check size={13} /> : null}
+                          </span>
+                          <span className="theme-card-desc">{option.description}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-            <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="settings-apikey">访问密钥</label>
-                {(selectedProviderInfo?.configured || (settings?.provider === provider && settings.hasApiKey)) &&
-                  !clearKey && (
-                    <span className="key-status">
-                      <CheckCircle2 size={12} /> 已配置密钥
-                    </span>
-                  )}
-              </div>
-              <div className="field-input-row">
-                <KeyRound size={14} className="field-input-icon" />
-                <input
-                  id="settings-apikey"
-                  type="password"
-                  autoComplete="off"
-                  placeholder={
-                    clearKey
-                      ? "保存后将清除已存储的密钥"
-                      : selectedProviderInfo?.configured || (settings?.provider === provider && settings.hasApiKey)
-                        ? "已保存密钥，如需更换请输入新密钥"
-                        : "输入对应服务提供方的访问密钥"
-                  }
-                  value={apiKey}
-                  onChange={(e) => {
-                    setApiKey(e.target.value);
-                    if (e.target.value) setClearKey(false);
+                  <label className="checkbox-field">
+                    <input
+                      type="checkbox"
+                      checked={smartArchitecture}
+                      onChange={(e) =>
+                        void updateActiveSelection(activeProvider, activeModelId, e.target.checked)
+                      }
+                    />
+                    <div>
+                      <div className="checkbox-title">开启智能架构梳理</div>
+                      <div className="checkbox-desc">
+                        分析项目时提炼高层模块职责与架构概述；未配置模型或关闭时将根据目录与代码引用直接生成架构图。
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              )}
+
+              {settingsTab === "models" && editor && (
+                <ProviderEditor
+                  mode={editor.mode}
+                  initialProviderId={editor.mode === "edit" ? editor.providerId : undefined}
+                  providers={catalog.providers}
+                  models={catalog.models}
+                  activeProvider={activeProvider}
+                  activeModelId={activeModelId}
+                  onBack={() => setEditor(null)}
+                  onSaved={(res) => {
+                    setSettings(res.settings);
+                    setCatalog(res.catalog);
+                    setEditor(null);
                   }}
                 />
-                {settings?.provider === provider && settings.hasApiKey && !clearKey && (
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => {
-                      setApiKey("");
-                      setClearKey(true);
-                    }}
-                  >
-                    清除
-                  </button>
-                )}
-              </div>
-              <p className="field-hint">
-                密钥仅加密保存在本机，用于架构梳理与 CodeCosmic Agent 问答。
-              </p>
-            </div>
+              )}
 
-            <label className="checkbox-field">
-              <input
-                type="checkbox"
-                checked={smartArchitecture}
-                onChange={(e) => setSmartArchitecture(e.target.checked)}
-              />
-              <div>
-                <div className="checkbox-title">开启智能架构梳理</div>
-                <div className="checkbox-desc">
-                  分析项目时提炼高层模块职责与架构概述；未配置模型或关闭时将根据目录与代码引用直接生成架构图。
+              {settingsTab === "models" && !editor && (
+                <div className="settings-section">
+                  <div className="settings-pane-header">
+                    <h3 className="settings-section-title">模型</h3>
+                    <p className="settings-section-desc">
+                      填入各提供商的 API 密钥即可使用其模型，支持保存多个内置或自定义供应商。
+                    </p>
+                  </div>
+
+                  <div className="active-model-card">
+                    <div className="active-model-header">
+                      <span className="field-label">当前默认模型</span>
+                      {activeProviderOption ? (
+                        <span
+                          className={`active-model-status${
+                            activeProviderOption.configured ? " is-ready" : " is-missing"
+                          }`}
+                        >
+                          <span className="provider-status-dot" aria-hidden="true" />
+                          {activeProviderOption.configured ? "已就绪" : "尚未配置密钥"}
+                        </span>
+                      ) : (
+                        <span className="field-hint">未选择</span>
+                      )}
+                    </div>
+                    <div className="active-model-selects">
+                      <select
+                        aria-label="当前默认供应商"
+                        value={activeProvider ?? ""}
+                        onChange={(e) => handleActiveProviderChange(e.target.value)}
+                      >
+                        <option value="">自动选择可用模型</option>
+                        {configuredProviders.length > 0 && (
+                          <optgroup label="已配置供应商">
+                            {configuredProviders.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                                {p.custom ? "（自定义）" : ""}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {unconfiguredProviders.length > 0 && (
+                          <optgroup label="其他可用供应商">
+                            {unconfiguredProviders.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                                {p.custom ? "（自定义）" : ""}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+                      <select
+                        aria-label="当前默认模型"
+                        value={activeModelId ?? ""}
+                        disabled={!activeProvider || activeProviderModels.length === 0}
+                        onChange={(e) =>
+                          void updateActiveSelection(activeProvider, e.target.value || null)
+                        }
+                      >
+                        {activeProviderModels.length === 0 ? (
+                          <option value="">请先选择供应商</option>
+                        ) : (
+                          activeProviderModels.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="provider-list" role="list" aria-label="模型提供商列表">
+                    {visibleProviderCards.map((p) => {
+                      const count = modelsByProvider.get(p.id)?.length ?? 0;
+                      const isActive = p.id === activeProvider;
+                      const showMeta =
+                        p.custom ||
+                        Boolean(p.baseUrl && p.baseUrl !== p.defaultBaseUrl) ||
+                        p.authSource === "env";
+                      const metaParts: string[] = [];
+                      if (p.custom && p.baseUrl) metaParts.push(p.baseUrl);
+                      else if (p.baseUrl && p.baseUrl !== p.defaultBaseUrl) metaParts.push(p.baseUrl);
+                      if (p.authSource === "env" && !p.hasSavedKey) metaParts.push("环境变量密钥");
+                      if (count > 0 && (p.custom || p.customModels?.length)) {
+                        metaParts.push(`${count} 个模型`);
+                      }
+
+                      return (
+                        <div key={p.id} className="provider-card" role="listitem">
+                          <div className="provider-card-main">
+                            <div className="provider-card-title-row">
+                              <span className="provider-card-name">{p.name}</span>
+                              {p.custom && <span className="provider-tag">自定义</span>}
+                              {isActive && <span className="provider-tag is-active">当前</span>}
+                              {p.configured && (
+                                <span
+                                  className="provider-status-dot"
+                                  title={
+                                    p.authSource === "env" ? "已通过环境变量就绪" : "已配置可用"
+                                  }
+                                  aria-label="已配置"
+                                />
+                              )}
+                            </div>
+                            {showMeta && metaParts.length > 0 && (
+                              <div className="provider-card-meta" title={metaParts.join(" · ")}>
+                                {metaParts.join(" · ")}
+                              </div>
+                            )}
+                          </div>
+                          <div className="provider-card-actions">
+                            {p.configured && !isActive && count > 0 && (
+                              <button
+                                type="button"
+                                className="provider-link-btn"
+                                onClick={() => handleActivateProviderCard(p)}
+                              >
+                                设为默认
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="provider-action-btn"
+                              onClick={() => setEditor({ mode: "edit", providerId: p.id })}
+                            >
+                              编辑
+                            </button>
+                            {(p.custom || p.saved) && (
+                              <button
+                                type="button"
+                                className="provider-delete-btn"
+                                onClick={() => void handleDeleteProvider(p)}
+                              >
+                                删除
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      className="provider-add-btn"
+                      onClick={() => setEditor({ mode: "add" })}
+                    >
+                      <Plus size={15} />
+                      添加模型提供商
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </label>
-          </div>
+              )}
 
-          <div className="dialog-actions">
-            <button type="button" className="button" onClick={() => openSettings(false)}>
-              取消
-            </button>
-            <button type="submit" className="button is-primary" disabled={saving}>
-              {saving ? <Loader2 size={14} className="spin" /> : null}
-              保存设置
-            </button>
+              {settingsTab === "about" && (
+                <div className="settings-section">
+                  <div className="settings-pane-header">
+                    <h3 className="settings-section-title">快捷键与关于</h3>
+                    <p className="settings-section-desc">常用键盘快捷键与桌面环境信息。</p>
+                  </div>
+
+                  <div className="shortcuts-card" aria-label="快捷键列表">
+                    {SHORTCUTS.map((s) => (
+                      <div key={s.keys} className="shortcut-row">
+                        <span>{s.desc}</span>
+                        <kbd className="shortcut-kbd">{s.keys}</kbd>
+                      </div>
+                    ))}
+                  </div>
+
+                  {platformInfo && (
+                    <div className="about-card">
+                      <div className="about-row">
+                        <span>应用版本</span>
+                        <code>CodeCosmic {platformInfo.versions.app || "0.1.0"}</code>
+                      </div>
+                      <div className="about-row">
+                        <span>运行平台</span>
+                        <code>{platformInfo.platform}</code>
+                      </div>
+                      {platformInfo.versions.electron && (
+                        <div className="about-row">
+                          <span>桌面内核</span>
+                          <code>Electron {platformInfo.versions.electron}</code>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
           </div>
-        </form>
+        </div>
       )}
     </dialog>
   );
