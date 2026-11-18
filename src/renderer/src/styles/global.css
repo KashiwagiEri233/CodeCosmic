@@ -4694,6 +4694,72 @@ dialog::backdrop {
   gap: 10px;
 }
 
+.model-field-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.provider-fetch-models {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.provider-fetch-status {
+  margin: 7px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.provider-fetch-status.is-error {
+  color: var(--danger-text);
+}
+
+.provider-fetch-status.is-success {
+  color: var(--success);
+}
+
+.fetched-models-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+}
+
+.fetched-models-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.fetched-model-button {
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.fetched-model-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.fetched-model-button.is-added {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  opacity: 1;
+  cursor: default;
+}
+
 .model-add-row {
   display: flex;
   align-items: center;

@@ -11,6 +11,7 @@ export const APP_CHANNELS = {
   DELETE_PROVIDER: "app:deleteProvider",
   OPEN_CONFIG_FILE: "app:openConfigFile",
   LIST_MODELS: "app:listModels",
+  FETCH_PROVIDER_MODELS: "app:fetchProviderModels",
   REVEAL_IN_FOLDER: "app:revealInFolder",
   GET_PLATFORM: "app:getPlatform",
   SET_THEME: "app:setTheme",
@@ -92,6 +93,17 @@ export interface ProviderOption {
   api?: CustomProviderApi;
   /** User-configured models (full list for custom providers, or additional models for built-ins). */
   customModels?: CustomModelSpec[];
+}
+
+export interface FetchProviderModelsRequest {
+  /** Existing provider whose saved key may be used. Omit when adding a new provider. */
+  id?: string;
+  /** Endpoint entered in the form, before the provider is saved. */
+  baseUrl: string;
+  /** Protocol determines which model-list endpoint and authentication style to use. */
+  api: CustomProviderApi;
+  /** Explicit form key takes precedence over the provider's saved key. */
+  apiKey?: string;
 }
 
 export interface SaveProviderRequest {

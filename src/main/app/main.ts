@@ -12,7 +12,9 @@ import {
 import {
   APP_CHANNELS,
   type DeleteProviderRequest,
+  type FetchProviderModelsRequest,
   type IpcEnvelope,
+  isCustomProviderApi,
   isThemeId,
   type SaveProviderRequest,
   type SaveSettingsRequest,
@@ -23,6 +25,7 @@ import {
 import { CodeCosmicBackend } from "../backend.ts";
 import { registerIpcHandlers } from "../ipc/handlers.ts";
 import { PersistenceService } from "../persistence/persistence-service.ts";
+import { fetchProviderModels } from "./provider-models.ts";
 import { SettingsService } from "./settings-service.ts";
 
 const mainDir = path.dirname(fileURLToPath(import.meta.url));
@@ -238,6 +241,16 @@ async function bootstrap(): Promise<void> {
     return theme;
   });
   handleSafe(APP_CHANNELS.LIST_MODELS, () => settings.listModels());
+  handleSafe(APP_CHANNELS.FETCH_PROVIDER_MODELS, async (_e, req: FetchProviderModelsRequest) => {
+    if (!req || typeof req.baseUrl !== "string" || !isCustomProviderApi(req.api)) {
+      throw new Error("请填写有效的接口地址并选择接口协议。");
+    }
+    return fetchProviderModels({
+      baseUrl: req.baseUrl,
+      api: req.api,
+      apiKey: settings.getProviderApiKey(req.id, req.apiKey),
+    });
+  });
   handleSafe(APP_CHANNELS.REVEAL_IN_FOLDER, (_e, req: { workspaceId: string; path?: string }) => {
     const info = backend!.workspace.getWorkspaceRecord(req.workspaceId);
     const root = info.realRootPath;

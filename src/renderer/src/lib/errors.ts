@@ -78,6 +78,10 @@ const MESSAGES: Record<string, Omit<FriendlyError, "code">> = {
     title: "提供商标识冲突",
     detail: "该标识与内置提供商重名，请更换提供商名称。",
   },
+  PROVIDER_MODELS_FETCH_FAILED: {
+    title: "无法获取模型列表",
+    detail: "请检查接口地址、接口协议、网络连接和 API 密钥；也可以继续手动添加模型。",
+  },
 };
 
 const BY_NAME: Record<string, Omit<FriendlyError, "code">> = {

@@ -2,7 +2,9 @@ import type { AgentContextState, AgentPromptRequest, AgentResponse, AgentStreamE
 import {
   APP_CHANNELS,
   type AppSettings,
+  type CustomModelSpec,
   type DeleteProviderResult,
+  type FetchProviderModelsRequest,
   type IpcEnvelope,
   type ModelCatalog,
   type PlatformInfo,
@@ -74,6 +76,8 @@ export const api = {
   openConfigFile: () => call<boolean>(APP_CHANNELS.OPEN_CONFIG_FILE),
   setTheme: (theme: ThemeId) => call<ThemeId>(APP_CHANNELS.SET_THEME, { theme }),
   listModels: () => call<ModelCatalog>(APP_CHANNELS.LIST_MODELS),
+  fetchProviderModels: (req: FetchProviderModelsRequest) =>
+    call<CustomModelSpec[]>(APP_CHANNELS.FETCH_PROVIDER_MODELS, req),
   revealInFolder: (workspaceId: string, path?: string) =>
     call<boolean>(APP_CHANNELS.REVEAL_IN_FOLDER, { workspaceId, path }),
   getPlatform: () => call<PlatformInfo>(APP_CHANNELS.GET_PLATFORM),
