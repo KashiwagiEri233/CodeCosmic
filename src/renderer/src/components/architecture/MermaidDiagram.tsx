@@ -41,6 +41,7 @@ interface MermaidDiagramProps {
   focusRequest: { nodeId: string; nonce: number } | null;
   onSelectNode: (nodeId: string | null) => void;
   onDoubleClickNode: (node: GraphNode) => void;
+  onNodeContextMenu: (node: GraphNode, position: { x: number; y: number }) => void;
 }
 
 export function extractNodeIdFromSvgElement(
@@ -136,6 +137,7 @@ export const MermaidDiagram = forwardRef<MermaidDiagramHandle, MermaidDiagramPro
       focusRequest,
       onSelectNode,
       onDoubleClickNode,
+      onNodeContextMenu,
     },
     ref,
   ) {
@@ -649,6 +651,19 @@ export const MermaidDiagram = forwardRef<MermaidDiagramHandle, MermaidDiagramPro
       stepZoom(factor, e.clientX, e.clientY);
     };
 
+    const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+      if ((e.target as HTMLElement).closest("[data-diagram-toolbar]")) return;
+      const nodeEl = (e.target as Element).closest("g.node");
+      if (!nodeEl) return;
+      const nodeId = extractNodeIdFromSvgElement(nodeEl, validNodeIds);
+      const node = nodeId ? nodeMap.get(nodeId) : undefined;
+      if (!node) return;
+      e.preventDefault();
+      setHovered(null);
+      onSelectNode(node.id);
+      onNodeContextMenu(node, { x: e.clientX, y: e.clientY });
+    };
+
     const hoveredMeta = hovered ? (KIND_META[hovered.node.kind] ?? KIND_META.module) : null;
     const hoveredEvCount = hovered ? (evidenceCountByNode.get(hovered.node.id) ?? 0) : 0;
 
@@ -665,6 +680,7 @@ export const MermaidDiagram = forwardRef<MermaidDiagramHandle, MermaidDiagramPro
         onMouseLeave={() => setHovered(null)}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
+        onContextMenu={handleContextMenu}
         onWheel={handleWheel}
       >
         {renderError && (
@@ -723,7 +739,7 @@ export const MermaidDiagram = forwardRef<MermaidDiagramHandle, MermaidDiagramPro
               {hoveredEvCount > 0 ? ` · ${hoveredEvCount} 条代码依据` : ""}
             </div>
             {hovered.node.summary && <div>{hovered.node.summary}</div>}
-            <div className="arch-tooltip-hint">单击查看详情与源码依据 · 双击打开源码</div>
+            <div className="arch-tooltip-hint">单击查看详情与源码依据 · 双击打开源码 · 右键更换配色</div>
           </div>
         )}
       </div>

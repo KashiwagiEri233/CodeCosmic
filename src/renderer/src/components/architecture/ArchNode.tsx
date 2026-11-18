@@ -1,8 +1,9 @@
 import type { GraphNode, GraphNodeKind } from "@shared/graph";
 import { Handle, NodeToolbar, Position, type Node, type NodeProps } from "@xyflow/react";
 import { Boxes, Database, FileCode, Server, User, type LucideIcon } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useState, type CSSProperties } from "react";
 import { UI_ICON_PROPS } from "../../lib/icons";
+import { findNodeColor } from "./node-colors";
 
 export const KIND_META: Record<GraphNodeKind, { label: string; icon: LucideIcon; tone: string }> = {
   module: { label: "模块", icon: Boxes, tone: "blue" },
@@ -20,6 +21,8 @@ export interface ArchNodeData extends Record<string, unknown> {
   highlighted: boolean;
   direction: "LR" | "TB";
   fileCount: number;
+  /** Optional user-picked palette id for this block. */
+  colorId?: string | null;
 }
 
 export type ArchFlowNode = Node<ArchNodeData, "arch">;
@@ -38,10 +41,19 @@ export const ArchNode = memo(function ArchNode({ data }: NodeProps<ArchFlowNode>
   const Icon = meta.icon;
   const [hover, setHover] = useState(false);
   const subtitle = node.path || meta.label;
+  const color = findNodeColor(data.colorId);
+  const colorVars = color
+    ? ({
+        "--node-fill": color.fill,
+        "--node-stroke": color.stroke,
+        "--node-ink": color.ink,
+      } as CSSProperties)
+    : undefined;
 
   return (
     <div
-      className={`arch-node tone-${meta.tone} is-${state}${highlighted ? " is-highlighted" : ""}`}
+      className={`arch-node tone-${meta.tone} is-${state}${highlighted ? " is-highlighted" : ""}${color ? " is-colored" : ""}`}
+      style={colorVars}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
@@ -72,7 +84,7 @@ export const ArchNode = memo(function ArchNode({ data }: NodeProps<ArchFlowNode>
           <div className="arch-tooltip">
             <div className="arch-tooltip-kind">{meta.label}</div>
             <div>{node.summary}</div>
-            <div className="arch-tooltip-hint">单击查看详情 · 双击打开源码</div>
+            <div className="arch-tooltip-hint">单击查看详情 · 双击打开源码 · 右键更换配色</div>
           </div>
         </NodeToolbar>
       )}

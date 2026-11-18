@@ -14,5 +14,13 @@
     "types": ["node"]
   },
   "include": ["src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["node_modules", "ref", "sample-repos", "src/renderer", "out", "tests/frontend-store-and-ui.test.ts"]
+  "exclude": [
+    "node_modules",
+    "ref",
+    "sample-repos",
+    "src/renderer",
+    "out",
+    "tests/frontend-store-and-ui.test.ts",
+    "tests/markdown-and-node-colors.test.ts"
+  ]
 }

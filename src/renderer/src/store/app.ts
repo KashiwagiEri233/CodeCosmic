@@ -12,6 +12,33 @@ export const ARCHITECTURE_TAB = "architecture";
 
 export type SidebarView = "explorer" | "search";
 
+
+export type MarkdownViewMode = "source" | "split" | "preview";
+
+const MARKDOWN_VIEW_KEY = "codecosmic.markdownView";
+const MARKDOWN_VIEW_MODES: readonly MarkdownViewMode[] = ["source", "split", "preview"];
+
+function isMarkdownViewMode(value: unknown): value is MarkdownViewMode {
+  return typeof value === "string" && (MARKDOWN_VIEW_MODES as readonly string[]).includes(value);
+}
+
+function loadMarkdownView(): MarkdownViewMode {
+  try {
+    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(MARKDOWN_VIEW_KEY);
+    return isMarkdownViewMode(raw) ? raw : "preview";
+  } catch {
+    return "preview";
+  }
+}
+
+function saveMarkdownView(mode: MarkdownViewMode): void {
+  try {
+    localStorage.setItem(MARKDOWN_VIEW_KEY, mode);
+  } catch {
+    /* ignore */
+  }
+}
+
 export interface OpenFile {
   path: string;
   content: string;
@@ -133,6 +160,7 @@ export interface AppState extends Layout {
   files: Record<string, OpenFile>;
   reveal: RevealRequest | null;
   cursor: { line: number; column: number } | null;
+  markdownView: MarkdownViewMode;
 
   // architecture
   snapshot: ArchitectureSnapshot | null;
@@ -177,6 +205,8 @@ export interface AppState extends Layout {
   saveFile: (path?: string) => Promise<void>;
   saveAll: () => Promise<void>;
   setCursor: (cursor: { line: number; column: number } | null) => void;
+  setMarkdownView: (mode: MarkdownViewMode) => void;
+  cycleMarkdownView: () => void;
 
   runAnalysis: (options?: { force?: boolean }) => Promise<void>;
   cancelAnalysis: () => Promise<void>;
@@ -271,6 +301,7 @@ export const useApp = create<AppState>((set, get) => {
     files: {},
     reveal: null,
     cursor: null,
+    markdownView: loadMarkdownView(),
 
     snapshot: null,
     analysis: { status: "idle", progress: 0 },
@@ -665,6 +696,19 @@ export const useApp = create<AppState>((set, get) => {
 
     setCursor(cursor) {
       set({ cursor });
+    },
+
+    setMarkdownView(mode) {
+      if (!isMarkdownViewMode(mode)) return;
+      set({ markdownView: mode });
+      saveMarkdownView(mode);
+    },
+
+    cycleMarkdownView() {
+      const idx = MARKDOWN_VIEW_MODES.indexOf(get().markdownView);
+      const next = MARKDOWN_VIEW_MODES[(idx + 1) % MARKDOWN_VIEW_MODES.length]!;
+      set({ markdownView: next });
+      saveMarkdownView(next);
     },
 
     async runAnalysis(options = {}) {

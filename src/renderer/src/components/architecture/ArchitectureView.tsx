@@ -29,6 +29,13 @@ import { CardDiagram, type CardDiagramHandle } from "./CardDiagram";
 import { DiagramReadoutPanel } from "./DiagramReadoutPanel";
 import { MermaidDiagram, type MermaidDiagramHandle } from "./MermaidDiagram";
 import { exportDiagramPng, exportDiagramSvg } from "./mermaid-helpers";
+import { NodeColorMenu } from "./NodeColorMenu";
+import {
+  applyNodeColorsToChart,
+  loadNodeColors,
+  saveNodeColors,
+  type NodeColorMap,
+} from "./node-colors";
 import { NodeDetails } from "./NodeDetails";
 import { ANALYSIS_STEPS, stageLabel } from "./stages";
 
@@ -60,6 +67,39 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
   const [showOverview, setShowOverview] = useState(true);
   const [pickerNode, setPickerNode] = useState<GraphNode | null>(null);
   const pickerRef = useRef<HTMLDialogElement>(null);
+  const [nodeColors, setNodeColors] = useState<NodeColorMap>({});
+  const nodeColorsRef = useRef<NodeColorMap>({});
+  const [colorMenu, setColorMenu] = useState<{ nodeId: string; x: number; y: number } | null>(null);
+
+  const paletteWorkspaceId = snapshot?.workspaceId ?? workspace?.workspaceId ?? null;
+
+  // Restore the block colours chosen for this workspace.
+  useEffect(() => {
+    const restored = paletteWorkspaceId ? loadNodeColors(paletteWorkspaceId) : {};
+    nodeColorsRef.current = restored;
+    setNodeColors(restored);
+    setColorMenu(null);
+  }, [paletteWorkspaceId]);
+
+  const applyNodeColor = useCallback(
+    (nodeId: string, colorId: string | null) => {
+      const next: NodeColorMap = { ...nodeColorsRef.current };
+      if (colorId) next[nodeId] = colorId;
+      else delete next[nodeId];
+      nodeColorsRef.current = next;
+      setNodeColors(next);
+      if (paletteWorkspaceId) saveNodeColors(paletteWorkspaceId, next);
+    },
+    [paletteWorkspaceId],
+  );
+
+  const openColorMenu = useCallback(
+    (node: GraphNode, position: { x: number; y: number }) => {
+      selectNode(node.id);
+      setColorMenu({ nodeId: node.id, x: position.x, y: position.y });
+    },
+    [selectNode],
+  );
 
   // Manage file picker modal dialog for nodes with multiple source locations.
   useEffect(() => {
@@ -90,14 +130,15 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
   const chartSource = useMemo(() => {
     if (!snapshot) return "";
     const dir = layoutDirection === "LR" ? "LR" : "TD";
-    if (dir === "TD" && snapshot.compiledDiagram) {
-      return snapshot.compiledDiagram;
-    }
-    return compileDiagramGraph({
-      graph: snapshotToDiagramGraph(snapshot),
-      direction: dir,
-    });
-  }, [snapshot, layoutDirection]);
+    const base =
+      dir === "TD" && snapshot.compiledDiagram
+        ? snapshot.compiledDiagram
+        : compileDiagramGraph({
+            graph: snapshotToDiagramGraph(snapshot),
+            direction: dir,
+          });
+    return applyNodeColorsToChart(base, snapshot, nodeColors);
+  }, [snapshot, layoutDirection, nodeColors]);
 
   const selectedNode = useMemo(
     () => snapshot?.nodes.find((n) => n.id === selectedNodeId) ?? null,
@@ -295,7 +336,10 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
               type="button"
               className={`arch-view-switch-btn${diagramMode === "mermaid" ? " is-active" : ""}`}
               aria-pressed={diagramMode === "mermaid"}
-              onClick={() => setDiagramMode("mermaid")}
+              onClick={() => {
+                setColorMenu(null);
+                setDiagramMode("mermaid");
+              }}
               title="查看系统结构流程图"
             >
               流程图
@@ -304,7 +348,10 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
               type="button"
               className={`arch-view-switch-btn${diagramMode === "card" ? " is-active" : ""}`}
               aria-pressed={diagramMode === "card"}
-              onClick={() => setDiagramMode("card")}
+              onClick={() => {
+                setColorMenu(null);
+                setDiagramMode("card");
+              }}
               title="查看模块卡片依赖图"
             >
               卡片图
@@ -454,7 +501,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
                   <span>虚线：入口触发或推断关联</span>
                 </div>
               </div>
-              <div className="arch-legend-tip">单击模块查看详情 · 双击模块直接打开源码</div>
+              <div className="arch-legend-tip">单击模块查看详情 · 双击模块直接打开源码 · 右键模块可更换配色</div>
             </div>
           )}
 
@@ -471,6 +518,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
               focusRequest={focusRequest}
               onSelectNode={(id) => selectNode(id)}
               onDoubleClickNode={handleOpenSource}
+              onNodeContextMenu={openColorMenu}
             />
           ) : (
             <CardDiagram
@@ -483,8 +531,10 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
               searchQuery={searchQuery}
               focusRequest={focusRequest}
               layoutDirection={layoutDirection}
+              nodeColors={nodeColors}
               onSelectNode={(id) => selectNode(id)}
               onDoubleClickNode={handleOpenSource}
+              onNodeContextMenu={openColorMenu}
             />
           )}
         </div>
@@ -553,6 +603,19 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
           </form>
         )}
       </dialog>
+
+      {colorMenu && (
+        <NodeColorMenu
+          label={snapshot.nodes.find((n) => n.id === colorMenu.nodeId)?.label ?? ""}
+          position={{ x: colorMenu.x, y: colorMenu.y }}
+          value={nodeColors[colorMenu.nodeId] ?? null}
+          onPick={(colorId) => {
+            applyNodeColor(colorMenu.nodeId, colorId);
+            setColorMenu(null);
+          }}
+          onClose={() => setColorMenu(null)}
+        />
+      )}
     </div>
   );
 }
