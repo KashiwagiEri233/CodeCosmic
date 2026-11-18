@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { toFriendlyError } from "../../lib/errors";
 import { FileIcon } from "../../lib/fileIcons";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { basename, dirname } from "../../lib/paths";
 import { useApp } from "../../store/app";
 
@@ -98,7 +99,7 @@ export function SearchPanel() {
       </div>
       <div className="search-form">
         <div className="search-input">
-          <Search size={13} className="panel-filter-icon" />
+          <Search {...UI_ICON_PROPS} className="panel-filter-icon" />
           <input
             ref={inputRef}
             type="search"
@@ -115,7 +116,7 @@ export function SearchPanel() {
             aria-label="区分大小写"
             onClick={() => setCaseSensitive((v) => !v)}
           >
-            <CaseSensitive size={14} />
+            <CaseSensitive {...UI_ICON_PROPS} />
           </button>
           <button
             type="button"
@@ -125,7 +126,7 @@ export function SearchPanel() {
             aria-label="使用正则表达式"
             onClick={() => setIsRegex((v) => !v)}
           >
-            <Regex size={14} />
+            <Regex {...UI_ICON_PROPS} />
           </button>
         </div>
         <input
@@ -141,7 +142,7 @@ export function SearchPanel() {
       <div className="search-summary">
         {loading ? (
           <span>
-            <Loader2 size={12} className="spin" /> 正在搜索…
+            <Loader2 {...UI_ICON_PROPS} className="spin" /> 正在搜索…
           </span>
         ) : error ? (
           <span className="text-danger">{error}</span>
@@ -152,7 +153,7 @@ export function SearchPanel() {
         ) : null}
         {query && (
           <button type="button" className="icon-button is-tiny" aria-label="清除搜索" onClick={() => setQuery("")}>
-            <X size={12} />
+            <X {...UI_ICON_PROPS} />
           </button>
         )}
       </div>
@@ -169,7 +170,7 @@ export function SearchPanel() {
                 onClick={() => setCollapsed((c) => ({ ...c, [path]: !c[path] }))}
               >
                 <span className={`tree-chevron${isCollapsed ? "" : " is-open"}`}>
-                  <ChevronRight size={13} />
+                  <ChevronRight {...UI_ICON_PROPS} />
                 </span>
                 <FileIcon path={path} />
                 <span className="search-file-name">{basename(path)}</span>

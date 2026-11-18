@@ -2,17 +2,21 @@ import type { ArchitectureSnapshot, GraphNode } from "@shared/graph";
 import {
   Background,
   BackgroundVariant,
+  ControlButton,
   Controls,
   MarkerType,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useViewport,
   type Edge,
   type OnNodesChange,
 } from "@xyflow/react";
+import { Minus, Plus, ScanSearch } from "lucide-react";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { readThemeColors, useThemeId } from "../../lib/theme";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   ArchNode,
   GroupBox,
@@ -28,6 +32,51 @@ import {
   layoutSnapshot,
   type XY,
 } from "./layout";
+
+const CARD_MIN_ZOOM = 0.2;
+const CARD_MAX_ZOOM = 2;
+
+const CardDiagramControls = memo(function CardDiagramControls() {
+  const { zoomIn, zoomOut, fitView } = useReactFlow<FlowNodeUnion, Edge>();
+  const { zoom } = useViewport();
+
+  return (
+    <Controls
+      showZoom={false}
+      showFitView={false}
+      showInteractive={false}
+      position="bottom-left"
+      aria-label="画布缩放控制"
+    >
+      <ControlButton
+        onClick={() => void zoomIn()}
+        className="react-flow__controls-zoomin"
+        title="放大"
+        aria-label="放大"
+        disabled={zoom >= CARD_MAX_ZOOM}
+      >
+        <Plus {...UI_ICON_PROPS} />
+      </ControlButton>
+      <ControlButton
+        onClick={() => void zoomOut()}
+        className="react-flow__controls-zoomout"
+        title="缩小"
+        aria-label="缩小"
+        disabled={zoom <= CARD_MIN_ZOOM}
+      >
+        <Minus {...UI_ICON_PROPS} />
+      </ControlButton>
+      <ControlButton
+        onClick={() => void fitView({ padding: 0.16, duration: 240 })}
+        className="react-flow__controls-fitview"
+        title="适应画布"
+        aria-label="适应画布"
+      >
+        <ScanSearch {...UI_ICON_PROPS} />
+      </ControlButton>
+    </Controls>
+  );
+});
 
 const NODE_TYPES = {
   arch: ArchNode,
@@ -311,14 +360,14 @@ function CardDiagramInner({
       onPaneClick={() => onSelectNode(null)}
       fitView
       fitViewOptions={{ padding: 0.16 }}
-      minZoom={0.2}
-      maxZoom={2}
+      minZoom={CARD_MIN_ZOOM}
+      maxZoom={CARD_MAX_ZOOM}
       nodesConnectable={false}
       elementsSelectable
       proOptions={{ hideAttribution: true }}
     >
       <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color={colors.dot} />
-      <Controls showInteractive={false} position="bottom-left" />
+      <CardDiagramControls />
       <MiniMap
         position="bottom-right"
         pannable

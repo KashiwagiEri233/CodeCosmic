@@ -1,5 +1,6 @@
 import type { ArchitectureSnapshot, GraphEdge, GraphNode, SourceLocation } from "@shared/graph";
 import { ArrowDownLeft, ArrowUpRight, FileCode, MessageSquarePlus, SquareArrowOutUpRight, X } from "lucide-react";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { basename } from "../../lib/paths";
 import { useApp } from "../../store/app";
 import { KIND_META } from "./ArchNode";
@@ -46,7 +47,7 @@ export function NodeDetails({ snapshot, node, onOpenSource }: NodeDetailsProps) 
       return (
         <li key={edge.id} className="relation-item">
           <button type="button" className="relation-main" onClick={() => selectNode(other.id)}>
-            {dir === "out" ? <ArrowUpRight size={13} /> : <ArrowDownLeft size={13} />}
+            {dir === "out" ? <ArrowUpRight {...UI_ICON_PROPS} /> : <ArrowDownLeft {...UI_ICON_PROPS} />}
             <span className="relation-name">{other.label}</span>
             <span className="relation-kind">{relationLabel(edge)}</span>
             <span className={`evidence-badge ${edge.confidence === "static" ? "is-static" : "is-inferred"}`}>
@@ -56,7 +57,7 @@ export function NodeDetails({ snapshot, node, onOpenSource }: NodeDetailsProps) 
           {edge.description && <div className="relation-desc">{edge.description}</div>}
           {edge.evidencePath && (
             <button type="button" className="relation-evidence" onClick={() => void openFile(edge.evidencePath!)}>
-              <FileCode size={12} /> {edge.evidencePath}
+              <FileCode {...UI_ICON_PROPS} /> {edge.evidencePath}
             </button>
           )}
         </li>
@@ -67,7 +68,7 @@ export function NodeDetails({ snapshot, node, onOpenSource }: NodeDetailsProps) 
     <aside className="node-details" aria-label="模块详情">
       <header className="node-details-header">
         <div className={`node-details-icon tone-${meta.tone}`}>
-          <Icon size={18} />
+          <Icon {...UI_ICON_PROPS} />
         </div>
         <div className="node-details-title">
           <h2>{node.label}</h2>
@@ -77,7 +78,7 @@ export function NodeDetails({ snapshot, node, onOpenSource }: NodeDetailsProps) 
           </div>
         </div>
         <button type="button" className="icon-button is-small" aria-label="关闭详情" onClick={() => selectNode(null)}>
-          <X size={15} />
+          <X {...UI_ICON_PROPS} />
         </button>
       </header>
 
@@ -95,14 +96,14 @@ export function NodeDetails({ snapshot, node, onOpenSource }: NodeDetailsProps) 
             onClick={() => onOpenSource(node)}
             disabled={node.locations.length === 0 && !node.path}
           >
-            <SquareArrowOutUpRight size={14} /> 打开源码
+            <SquareArrowOutUpRight {...UI_ICON_PROPS} /> 打开源码
           </button>
           <button
             type="button"
             className="button is-small"
             onClick={() => focusComposer(`「${node.label}」是如何实现的？`)}
           >
-            <MessageSquarePlus size={14} /> 向 Agent 提问
+            <MessageSquarePlus {...UI_ICON_PROPS} /> 向 Agent 提问
           </button>
         </div>
 
@@ -122,7 +123,7 @@ export function NodeDetails({ snapshot, node, onOpenSource }: NodeDetailsProps) 
                     title={loc.path}
                     onClick={() => void openFile(loc.path, { startLine: loc.startLine, endLine: loc.endLine })}
                   >
-                    <FileCode size={13} />
+                    <FileCode {...UI_ICON_PROPS} />
                     <span className="location-name">{basename(loc.path)}</span>
                     <span className="location-range">{rangeLabel(loc)}</span>
                   </button>

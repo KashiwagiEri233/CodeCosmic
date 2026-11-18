@@ -3,6 +3,7 @@ import type { editor } from "monaco-editor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { setActiveEditor } from "../../lib/editorRegistry";
 import { FileIcon } from "../../lib/fileIcons";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { monaco } from "../../lib/monaco";
 import { ARCHITECTURE_TAB, isDirty, useApp } from "../../store/app";
 
@@ -209,7 +210,7 @@ export default function CodeEditor() {
             <span key={`${seg}-${i}`} className="breadcrumb-seg">
               {i === segments.length - 1 ? <FileIcon path={file.path} size={13} /> : null}
               <span className={i === segments.length - 1 ? "is-current" : undefined}>{seg}</span>
-              {i < segments.length - 1 && <ChevronRight size={12} className="breadcrumb-sep" />}
+              {i < segments.length - 1 && <ChevronRight {...UI_ICON_PROPS} className="breadcrumb-sep" />}
             </span>
           ))}
         </div>
@@ -221,16 +222,16 @@ export default function CodeEditor() {
               onClick={() => focusNode(relatedNode.id)}
               title="在架构图中查看此文件所属模块"
             >
-              <Network size={13} /> {relatedNode.label}
+              <Network {...UI_ICON_PROPS} /> {relatedNode.label}
             </button>
           )}
           {file.saving ? (
             <span className="save-state">
-              <Loader2 size={13} className="spin" /> 正在保存
+              <Loader2 {...UI_ICON_PROPS} className="spin" /> 正在保存
             </span>
           ) : dirty ? (
             <button type="button" className="chip-button is-accent" onClick={() => void saveFile(file.path)} title="保存 (Ctrl+S)">
-              <Save size={13} /> 保存
+              <Save {...UI_ICON_PROPS} /> 保存
             </button>
           ) : null}
         </div>
@@ -239,13 +240,13 @@ export default function CodeEditor() {
       <div className="code-editor-body">
         {file.error ? (
           <div className="editor-message">
-            <AlertCircle size={28} className="text-danger" />
+            <AlertCircle {...UI_ICON_PROPS} className="text-danger" />
             <p>{file.error}</p>
           </div>
         ) : null}
         {file.loading && (
           <div className="editor-loading">
-            <Loader2 size={16} className="spin" /> 正在打开文件…
+            <Loader2 {...UI_ICON_PROPS} className="spin" /> 正在打开文件…
           </div>
         )}
         <div className="code-editor-host" hidden={Boolean(file.error) || !displayed}>

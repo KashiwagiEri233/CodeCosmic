@@ -1,6 +1,7 @@
 import { Network, X } from "lucide-react";
 import { lazy, Suspense, useEffect } from "react";
 import { FileIcon } from "../../lib/fileIcons";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { basename } from "../../lib/paths";
 import { ARCHITECTURE_TAB, isDirty, useApp } from "../../store/app";
 import { ArchitectureView } from "../architecture/ArchitectureView";
@@ -81,7 +82,7 @@ function Tab({ tab }: { tab: string }) {
         if (e.key === "Enter" || e.key === " ") setActiveTab(tab);
       }}
     >
-      {isArch ? <Network size={14} className="text-accent" /> : <FileIcon path={tab} size={14} />}
+      {isArch ? <Network {...UI_ICON_PROPS} /> : <FileIcon path={tab} size={14} />}
       <span className="tab-label">{isArch ? "Architecture" : basename(tab)}</span>
       {!isArch && (
         <button
@@ -94,7 +95,7 @@ function Tab({ tab }: { tab: string }) {
           }}
         >
           <span className="tab-dirty" aria-hidden="true" />
-          <X size={13} className="tab-x" />
+          <X {...UI_ICON_PROPS} className="tab-x" />
         </button>
       )}
     </div>

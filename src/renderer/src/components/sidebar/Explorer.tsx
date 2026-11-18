@@ -3,6 +3,7 @@ import { ChevronRight, ChevronsDownUp, FolderSearch, RefreshCw, Search, X } from
 import { memo, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { FileIcon, FolderIcon } from "../../lib/fileIcons";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { isDirty, useApp } from "../../store/app";
 
 function filterTree(nodes: FileTreeNode[], query: string): FileTreeNode[] {
@@ -40,10 +41,10 @@ export function Explorer() {
         <span className="panel-title">资源管理器</span>
         <div className="panel-actions">
           <button type="button" className="icon-button is-small" aria-label="刷新" title="刷新" onClick={() => void refreshTree()}>
-            <RefreshCw size={14} className={treeLoading ? "spin" : undefined} />
+            <RefreshCw {...UI_ICON_PROPS} className={treeLoading ? "spin" : undefined} />
           </button>
           <button type="button" className="icon-button is-small" aria-label="全部折叠" title="全部折叠" onClick={collapseAll}>
-            <ChevronsDownUp size={14} />
+            <ChevronsDownUp {...UI_ICON_PROPS} />
           </button>
           <button
             type="button"
@@ -52,7 +53,7 @@ export function Explorer() {
             title="在系统文件夹中显示"
             onClick={() => void api.revealInFolder(workspace.workspaceId).catch(() => undefined)}
           >
-            <FolderSearch size={14} />
+            <FolderSearch {...UI_ICON_PROPS} />
           </button>
         </div>
       </div>
@@ -63,7 +64,7 @@ export function Explorer() {
       </div>
 
       <div className="panel-filter">
-        <Search size={13} className="panel-filter-icon" />
+        <Search {...UI_ICON_PROPS} className="panel-filter-icon" />
         <input
           type="search"
           placeholder="筛选文件"
@@ -73,7 +74,7 @@ export function Explorer() {
         />
         {filter && (
           <button type="button" className="icon-button is-tiny" aria-label="清除筛选" onClick={() => setFilter("")}>
-            <X size={12} />
+            <X {...UI_ICON_PROPS} />
           </button>
         )}
       </div>
@@ -126,7 +127,7 @@ const TreeItem = memo(function TreeItem({
         onClick={() => (isDir ? toggle(node.path) : void openFile(node.path))}
       >
         <span className={`tree-chevron${isDir ? "" : " is-hidden"}${open ? " is-open" : ""}`}>
-          <ChevronRight size={13} />
+          <ChevronRight {...UI_ICON_PROPS} />
         </span>
         {isDir ? <FolderIcon open={open} /> : <FileIcon path={node.path} />}
         <span className="tree-label">{node.name}</span>

@@ -10,6 +10,7 @@ import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Plus, X } from
 import { useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { toFriendlyError } from "../../lib/errors";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { useApp } from "../../store/app";
 
 const API_LABELS: Record<CustomProviderApi, string> = {
@@ -235,7 +236,7 @@ export function ProviderEditor({
     <form className="provider-editor" onSubmit={(e) => void handleSubmit(e)}>
       <div className="provider-editor-header">
         <button type="button" className="provider-back-btn" onClick={onBack}>
-          <ArrowLeft size={14} /> 返回列表
+          <ArrowLeft {...UI_ICON_PROPS} /> 返回列表
         </button>
         <h3 className="settings-section-title">
           {mode === "add" ? "添加模型提供商" : `配置 ${editingProvider?.name ?? ""}`}
@@ -342,17 +343,17 @@ export function ProviderEditor({
           <label htmlFor="provider-api-key">API 密钥</label>
           {editingProvider?.hasSavedKey && !clearKey && (
             <span className="key-status">
-              <CheckCircle2 size={12} /> 已保存在本地
+              <CheckCircle2 {...UI_ICON_PROPS} /> 已保存在本地
             </span>
           )}
           {editingProvider?.authSource === "env" && !editingProvider.hasSavedKey && !clearKey && (
             <span className="key-status">
-              <CheckCircle2 size={12} /> 已读取环境变量密钥
+              <CheckCircle2 {...UI_ICON_PROPS} /> 已读取环境变量密钥
             </span>
           )}
         </div>
         <div className="field-input-row">
-          <KeyRound size={14} className="field-input-icon" />
+          <KeyRound {...UI_ICON_PROPS} className="field-input-icon" />
           <input
             id="provider-api-key"
             type={showKey ? "text" : "password"}
@@ -378,7 +379,7 @@ export function ProviderEditor({
             title={showKey ? "隐藏密钥" : "显示密钥"}
             onClick={() => setShowKey((v) => !v)}
           >
-            {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
+            {showKey ? <EyeOff {...UI_ICON_PROPS} /> : <Eye {...UI_ICON_PROPS} />}
           </button>
           {editingProvider?.hasSavedKey && !clearKey && (
             <button
@@ -425,7 +426,7 @@ export function ProviderEditor({
             }}
           />
           <button type="button" className="button is-small" onClick={handleAddDraftModels}>
-            <Plus size={13} /> 添加
+            <Plus {...UI_ICON_PROPS} /> 添加
           </button>
         </div>
         {customModels.length > 0 && (
@@ -439,7 +440,7 @@ export function ProviderEditor({
                   aria-label={`移除模型 ${m.id}`}
                   onClick={() => handleRemoveModel(m.id)}
                 >
-                  <X size={11} />
+                  <X {...UI_ICON_PROPS} />
                 </button>
               </span>
             ))}
@@ -480,7 +481,7 @@ export function ProviderEditor({
           取消
         </button>
         <button type="submit" className="button is-primary" disabled={saving}>
-          {saving ? <Loader2 size={14} className="spin" /> : null}
+          {saving ? <Loader2 {...UI_ICON_PROPS} className="spin" /> : null}
           保存提供商
         </button>
       </div>

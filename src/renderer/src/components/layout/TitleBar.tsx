@@ -2,6 +2,7 @@ import { Loader2, PanelLeft, PanelRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, platform } from "../../lib/api";
 import { runEditorAction } from "../../lib/editorRegistry";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { ARCHITECTURE_TAB, isDirty, useApp } from "../../store/app";
 import { Logo } from "../common/Logo";
 
@@ -230,7 +231,7 @@ export function TitleBar() {
             <span className="titlebar-project-name">{workspace.name}</span>
             {analysis.status === "running" && (
               <span className="titlebar-status">
-                <Loader2 size={12} className="spin" /> 正在分析
+                <Loader2 {...UI_ICON_PROPS} className="spin" /> 正在分析
               </span>
             )}
           </div>
@@ -249,7 +250,7 @@ export function TitleBar() {
               title="切换侧边栏 (Ctrl+B)"
               onClick={() => useApp.getState().toggleSidebar()}
             >
-              <PanelLeft size={16} />
+              <PanelLeft {...UI_ICON_PROPS} />
             </button>
             <button
               type="button"
@@ -258,7 +259,7 @@ export function TitleBar() {
               title="切换 Agent 面板 (Ctrl+J)"
               onClick={() => useApp.getState().toggleAgent()}
             >
-              <PanelRight size={16} />
+              <PanelRight {...UI_ICON_PROPS} />
             </button>
           </>
         )}

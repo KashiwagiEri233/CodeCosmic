@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { basename } from "../../lib/paths";
 import { readThemeColors } from "../../lib/theme";
 import { useApp } from "../../store/app";
@@ -134,7 +135,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
       <div className="arch-empty">
         <div className="arch-progress-card">
           <div className="arch-progress-header">
-            <Loader2 size={22} className="spin text-accent" />
+            <Loader2 {...UI_ICON_PROPS} className="spin text-accent" />
             <div>
               <h2>{stageLabel(analysis.stage)}</h2>
               <p>正在为你梳理项目的模块结构与依赖关系，请稍候…</p>
@@ -163,9 +164,9 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
                 >
                   <span className="progress-dot">
                     {done ? (
-                      <CheckCircle2 size={14} />
+                      <CheckCircle2 {...UI_ICON_PROPS} />
                     ) : current ? (
-                      <Loader2 size={14} className="spin" />
+                      <Loader2 {...UI_ICON_PROPS} className="spin" />
                     ) : (
                       idx + 1
                     )}
@@ -196,7 +197,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
     return (
       <div className="arch-empty">
         <div className="arch-error-card">
-          <AlertTriangle size={28} className="text-danger" />
+          <AlertTriangle {...UI_ICON_PROPS} className="text-danger" />
           <h2>{analysis.error?.title ?? "架构分析未能完成"}</h2>
           {analysis.error?.detail && <p className="arch-error-detail">{analysis.error.detail}</p>}
           <div className="arch-error-actions">
@@ -205,11 +206,11 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
               className="button is-primary"
               onClick={() => void runAnalysis({ force: true })}
             >
-              <RefreshCw size={14} /> 重试
+              <RefreshCw {...UI_ICON_PROPS} /> 重试
             </button>
             {analysis.error?.needsSettings && (
               <button type="button" className="button" onClick={() => openSettings(true, "models")}>
-                <Settings size={14} /> 打开设置
+                <Settings {...UI_ICON_PROPS} /> 打开设置
               </button>
             )}
           </div>
@@ -229,7 +230,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
             className="button is-primary"
             onClick={() => void runAnalysis({ force: true })}
           >
-            <RefreshCw size={14} /> 开始分析
+            <RefreshCw {...UI_ICON_PROPS} /> 开始分析
           </button>
         </div>
       </div>
@@ -244,7 +245,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
       <div className="arch-toolbar">
         <div className="arch-toolbar-left">
           <div className="arch-search">
-            <Search size={13} className="arch-search-icon" />
+            <Search {...UI_ICON_PROPS} className="arch-search-icon" />
             <input
               type="search"
               placeholder="查找模块或文件…"
@@ -259,7 +260,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
                 aria-label="清除查找"
                 onClick={() => setSearchQuery("")}
               >
-                <X size={12} />
+                <X {...UI_ICON_PROPS} />
               </button>
             )}
           </div>
@@ -268,7 +269,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
           </span>
           {analysis.status === "running" && (
             <span className="arch-running-pill">
-              <Loader2 size={12} className="spin" /> {stageLabel(analysis.stage)}
+              <Loader2 {...UI_ICON_PROPS} className="spin" /> {stageLabel(analysis.stage)}
             </span>
           )}
           {graphStale && analysis.status !== "running" && (
@@ -278,12 +279,12 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
               onClick={() => void runAnalysis({ force: true })}
               title="源码已修改，点击重新分析架构"
             >
-              <RefreshCw size={12} /> 源码已更改 · 重新分析
+              <RefreshCw {...UI_ICON_PROPS} /> 源码已更改 · 重新分析
             </button>
           )}
           {hasHighlight && (
             <button type="button" className="arch-highlight-pill" onClick={clearHighlight}>
-              <Sparkles size={12} /> 已高亮相关模块 · 清除
+              <Sparkles {...UI_ICON_PROPS} /> 已高亮相关模块 · 清除
             </button>
           )}
         </div>
@@ -315,7 +316,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
             aria-pressed={showOverview}
             onClick={() => setShowOverview((v) => !v)}
           >
-            <FileText size={13} /> 架构概述
+            <FileText {...UI_ICON_PROPS} /> 架构概述
           </button>
           <button
             type="button"
@@ -323,7 +324,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
             onClick={() => setLayoutDirection(layoutDirection === "LR" ? "TB" : "LR")}
             title={layoutDirection === "LR" ? "切换为纵向架构图" : "切换为横向架构图"}
           >
-            {layoutDirection === "LR" ? <ArrowLeftRight size={13} /> : <ArrowDownUp size={13} />}
+            {layoutDirection === "LR" ? <ArrowLeftRight {...UI_ICON_PROPS} /> : <ArrowDownUp {...UI_ICON_PROPS} />}
             {layoutDirection === "LR" ? "横向" : "纵向"}
           </button>
           <button
@@ -336,7 +337,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
             }
             title="重置视图缩放与居中"
           >
-            <Maximize2 size={13} /> 重置视图
+            <Maximize2 {...UI_ICON_PROPS} /> 重置视图
           </button>
           {diagramMode === "mermaid" && (
             <>
@@ -346,7 +347,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
                 onClick={() => void handleExportPng()}
                 title="导出为 PNG 图片"
               >
-                <Download size={13} /> PNG
+                <Download {...UI_ICON_PROPS} /> PNG
               </button>
               <button
                 type="button"
@@ -354,7 +355,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
                 onClick={handleExportSvg}
                 title="导出为 SVG 矢量图"
               >
-                SVG
+                <Download {...UI_ICON_PROPS} /> SVG
               </button>
             </>
           )}
@@ -370,11 +371,11 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
             }
           >
             {savingSnapshot ? (
-              <Loader2 size={13} className="spin" />
+              <Loader2 {...UI_ICON_PROPS} className="spin" />
             ) : snapshot.savedInProject ? (
-              <BookmarkCheck size={13} />
+              <BookmarkCheck {...UI_ICON_PROPS} />
             ) : (
-              <Save size={13} />
+              <Save {...UI_ICON_PROPS} />
             )}
             {snapshot.savedInProject ? "已保存到项目" : "保存到项目"}
           </button>
@@ -385,7 +386,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
             onClick={() => void runAnalysis({ force: true })}
             title="重新分析项目架构"
           >
-            <RefreshCw size={13} className={analysis.status === "running" ? "spin" : undefined} /> 重新分析
+            <RefreshCw {...UI_ICON_PROPS} className={analysis.status === "running" ? "spin" : undefined} /> 重新分析
           </button>
           <button
             type="button"
@@ -393,7 +394,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
             aria-pressed={showLegend}
             onClick={() => setShowLegend((v) => !v)}
           >
-            <HelpCircle size={13} /> 图例
+            <HelpCircle {...UI_ICON_PROPS} /> 图例
           </button>
         </div>
       </div>
@@ -423,7 +424,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
                   aria-label="关闭图例"
                   onClick={() => setShowLegend(false)}
                 >
-                  <X size={12} />
+                  <X {...UI_ICON_PROPS} />
                 </button>
               </div>
               <div className="arch-legend-grid">
@@ -436,7 +437,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
                   return (
                     <div key={key} className="legend-row">
                       <span className={`legend-swatch tone-${meta.tone}`}>
-                        <Icon size={13} />
+                        <Icon {...UI_ICON_PROPS} />
                       </span>
                       <span>{meta.label}</span>
                     </div>
@@ -515,7 +516,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
                 aria-label="关闭"
                 onClick={() => setPickerNode(null)}
               >
-                <X size={15} />
+                <X {...UI_ICON_PROPS} />
               </button>
             </div>
             <p className="dialog-subtitle">该模块包含多个源码文件，请选择要查看的文件：</p>
@@ -535,7 +536,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
                       });
                     }}
                   >
-                    <FileCode size={15} className="text-accent" />
+                    <FileCode {...UI_ICON_PROPS} />
                     <div className="picker-item-main">
                       <span className="picker-item-name">{basename(loc.path)}</span>
                       <span className="picker-item-path">{loc.path}</span>

@@ -1,4 +1,5 @@
-import { Files, Search, Settings, Sparkles } from "lucide-react";
+import { Files, Orbit, Search, Settings } from "lucide-react";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { useApp } from "../../store/app";
 
 export function ActivityBar() {
@@ -20,7 +21,7 @@ export function ActivityBar() {
         title={`${label} (${shortcut})`}
         onClick={() => setSidebarView(view)}
       >
-        <Icon size={20} strokeWidth={1.7} />
+        <Icon {...UI_ICON_PROPS} />
       </button>
     );
   };
@@ -40,7 +41,7 @@ export function ActivityBar() {
           title="CodeCosmic Agent (Ctrl+J)"
           onClick={() => toggleAgent()}
         >
-          <Sparkles size={20} strokeWidth={1.7} />
+          <Orbit {...UI_ICON_PROPS} />
         </button>
         <button
           type="button"
@@ -49,7 +50,7 @@ export function ActivityBar() {
           title="设置 (Ctrl+,)"
           onClick={() => openSettings(true)}
         >
-          <Settings size={20} strokeWidth={1.7} />
+          <Settings {...UI_ICON_PROPS} />
         </button>
       </div>
     </nav>

@@ -1,4 +1,5 @@
 import { Clock, FolderOpen, Loader2 } from "lucide-react";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { useApp } from "../../store/app";
 import { Logo } from "../common/Logo";
 
@@ -31,7 +32,7 @@ export function Welcome() {
           <p className="welcome-tagline">从架构出发，快速读懂每一个项目。</p>
           <div className="welcome-actions">
             <button type="button" className="button is-primary is-large" onClick={() => void openFolderDialog()} disabled={opening}>
-              {opening ? <Loader2 size={18} className="spin" /> : <FolderOpen size={18} />}
+              {opening ? <Loader2 {...UI_ICON_PROPS} className="spin" /> : <FolderOpen {...UI_ICON_PROPS} />}
               {opening ? "正在打开…" : "打开文件夹"}
             </button>
             <span className="welcome-hint">
@@ -41,7 +42,7 @@ export function Welcome() {
 
           <div className="welcome-recent">
             <h2>
-              <Clock size={14} /> 最近打开
+              <Clock {...UI_ICON_PROPS} /> 最近打开
             </h2>
             {recent.length === 0 ? (
               <p className="welcome-empty">还没有打开过项目。选择一个本地代码文件夹开始吧。</p>

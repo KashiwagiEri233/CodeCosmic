@@ -1,5 +1,6 @@
 import type { ArchitectureSnapshot, GraphNode } from "@shared/graph";
 import {
+  ArrowRight,
   ChevronDown,
   ChevronRight,
   FileCode,
@@ -9,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { Fragment, memo, useMemo, useState, type ReactNode } from "react";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { basename } from "../../lib/paths";
 
 interface DiagramReadoutPanelProps {
@@ -63,7 +65,7 @@ function renderProseLines(text: string): ReactNode[] {
     if (/^[-*]\s+/.test(line)) {
       return (
         <p className="readout-bullet" key={match.index}>
-          • {inlineProse(line.replace(/^[-*]\s+/, ""))}
+          {inlineProse(line.replace(/^[-*]\s+/, ""))}
         </p>
       );
     }
@@ -167,7 +169,7 @@ export const DiagramReadoutPanel = memo(function DiagramReadoutPanel({
           aria-label="收起概述"
           onClick={onClose}
         >
-          <X size={14} />
+          <X {...UI_ICON_PROPS} />
         </button>
       </div>
 
@@ -191,7 +193,7 @@ export const DiagramReadoutPanel = memo(function DiagramReadoutPanel({
                     title={entry.path}
                     onClick={() => onOpenFile(entry.path)}
                   >
-                    <FileCode size={12} />
+                    <FileCode {...UI_ICON_PROPS} />
                     <code>{basename(entry.path)}</code>
                     <span>{entry.node.label}</span>
                   </button>
@@ -209,8 +211,8 @@ export const DiagramReadoutPanel = memo(function DiagramReadoutPanel({
               aria-expanded={showComponents}
               onClick={() => setShowComponents((v) => !v)}
             >
-              {showComponents ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              <Layers size={13} />
+              {showComponents ? <ChevronDown {...UI_ICON_PROPS} /> : <ChevronRight {...UI_ICON_PROPS} />}
+              <Layers {...UI_ICON_PROPS} />
               <span>模块列表</span>
               <span className="count-badge">{snapshot.nodes.length}</span>
             </button>
@@ -248,8 +250,8 @@ export const DiagramReadoutPanel = memo(function DiagramReadoutPanel({
               aria-expanded={showConnections}
               onClick={() => setShowConnections((v) => !v)}
             >
-              {showConnections ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              <GitBranch size={13} />
+              {showConnections ? <ChevronDown {...UI_ICON_PROPS} /> : <ChevronRight {...UI_ICON_PROPS} />}
+              <GitBranch {...UI_ICON_PROPS} />
               <span>依赖关联与代码依据</span>
               <span className="count-badge">{connectionRows.length}</span>
             </button>
@@ -258,7 +260,9 @@ export const DiagramReadoutPanel = memo(function DiagramReadoutPanel({
                 <ul className="readout-conn-list">
                   {connectionRows.map((row) => (
                     <li key={row.id}>
-                      <strong>{row.from}</strong> → <strong>{row.to}</strong>
+                      <strong>{row.from}</strong>
+                      <ArrowRight {...UI_ICON_PROPS} className="readout-conn-arrow" />
+                      <strong>{row.to}</strong>
                       {row.label ? `：${row.label}` : ""}
                       {row.evidencePath ? (
                         <>
@@ -304,7 +308,7 @@ export const DiagramReadoutPanel = memo(function DiagramReadoutPanel({
         )}
         {snapshot?.scannedDirectories && snapshot.scannedDirectories.length > 0 && (
           <div className="readout-footer-meta">
-            <FolderTree size={12} />
+            <FolderTree {...UI_ICON_PROPS} />
             <span>
               已扫描 {snapshot.scannedDirectories.length} 个目录 ·{" "}
               {snapshot.stats?.totalFiles ?? 0} 个文件

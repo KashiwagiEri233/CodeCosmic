@@ -8,10 +8,11 @@ import {
   Loader2,
   MessageSquarePlus,
   Network,
+  Orbit,
+  Plus,
   RotateCcw,
   Send,
   Settings,
-  Sparkles,
   Square,
   X,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import { useEffect, useMemo, useRef } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { basename, resolveWorkspacePath } from "../../lib/paths";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { ARCHITECTURE_TAB, useApp, type ChatMessage, type ToolStep } from "../../store/app";
 
 const INLINE_CITATION_RE = /^([A-Za-z0-9_./\\-]+\.[A-Za-z0-9]+)(?::(\d+)(?:-(\d+))?|#L(\d+)(?:-L?(\d+))?)$/;
@@ -164,7 +166,7 @@ export function AgentPanel() {
       {/* Header */}
       <div className="panel-header">
         <div className="agent-title">
-          <Sparkles size={15} className="text-accent" />
+          <Orbit {...UI_ICON_PROPS} />
           <span className="panel-title">CodeCosmic Agent</span>
         </div>
         <div className="panel-actions">
@@ -176,7 +178,7 @@ export function AgentPanel() {
             disabled={messages.length === 0 && !agentBusy}
             onClick={() => void resetConversation()}
           >
-            <RotateCcw size={14} />
+            <RotateCcw {...UI_ICON_PROPS} />
           </button>
           <button
             type="button"
@@ -185,7 +187,7 @@ export function AgentPanel() {
             title="AI 模型设置"
             onClick={() => openSettings(true, "models")}
           >
-            <Settings size={14} />
+            <Settings {...UI_ICON_PROPS} />
           </button>
         </div>
       </div>
@@ -195,7 +197,7 @@ export function AgentPanel() {
         <span className="agent-context-label">当前上下文</span>
         <div className="agent-context-chips">
           <span className="context-chip" title={workspace.rootPath}>
-            <FolderGit2 size={12} /> {workspace.name}
+            <FolderGit2 {...UI_ICON_PROPS} /> {workspace.name}
           </span>
           {selectedNode && (
             <span className="context-chip is-accent" title={`选中模块：${selectedNode.label}`}>
@@ -204,7 +206,7 @@ export function AgentPanel() {
                 className="context-chip-main"
                 onClick={() => focusNode(selectedNode.id)}
               >
-                <Network size={12} /> {selectedNode.label}
+                <Network {...UI_ICON_PROPS} /> {selectedNode.label}
               </button>
               <button
                 type="button"
@@ -212,20 +214,20 @@ export function AgentPanel() {
                 aria-label="取消选中模块"
                 onClick={() => selectNode(null)}
               >
-                <X size={11} />
+                <X {...UI_ICON_PROPS} />
               </button>
             </span>
           )}
           {activeFilePath && !excludeActiveFile && (
             <span className="context-chip is-file" title={`当前文件：${activeFilePath}`}>
-              <FileCode size={12} /> {basename(activeFilePath)}
+              <FileCode {...UI_ICON_PROPS} /> {basename(activeFilePath)}
               <button
                 type="button"
                 className="context-chip-remove"
                 aria-label="不关联当前打开文件"
                 onClick={() => setExcludeActiveFile(true)}
               >
-                <X size={11} />
+                <X {...UI_ICON_PROPS} />
               </button>
             </span>
           )}
@@ -236,7 +238,7 @@ export function AgentPanel() {
               onClick={() => setExcludeActiveFile(false)}
               title="将当前打开的文件加入上下文"
             >
-              + 关联 {basename(activeFilePath)}
+              <Plus {...UI_ICON_PROPS} /> 关联 {basename(activeFilePath)}
             </button>
           )}
         </div>
@@ -247,7 +249,7 @@ export function AgentPanel() {
         {messages.length === 0 ? (
           <div className="agent-empty">
             <div className="agent-empty-icon">
-              <Sparkles size={22} />
+              <Orbit {...UI_ICON_PROPS} />
             </div>
             <h3>探索项目架构与源码实现</h3>
             <p>
@@ -262,7 +264,7 @@ export function AgentPanel() {
                   className="suggestion-item"
                   onClick={() => void askAgent(q)}
                 >
-                  <MessageSquarePlus size={14} className="text-accent" />
+                  <MessageSquarePlus {...UI_ICON_PROPS} />
                   <span>{q}</span>
                 </button>
               ))}
@@ -311,7 +313,7 @@ export function AgentPanel() {
           <span className="agent-composer-hint">点击回答中的文件引用可直接定位源码</span>
           {agentBusy ? (
             <button type="button" className="button is-danger-ghost is-small" onClick={() => void stopAgent()}>
-              <Square size={12} /> 停止
+              <Square {...UI_ICON_PROPS} /> 停止
             </button>
           ) : (
             <button
@@ -320,7 +322,7 @@ export function AgentPanel() {
               disabled={!composerDraft.trim()}
               onClick={handleSend}
             >
-              <Send size={13} /> 发送
+              <Send {...UI_ICON_PROPS} /> 发送
             </button>
           )}
         </div>
@@ -361,7 +363,7 @@ function MessageItem({
       <div className="chat-msg is-user">
         {message.contextLabel && (
           <div className="chat-msg-context">
-            <Network size={11} /> {message.contextLabel}
+            <Network {...UI_ICON_PROPS} /> {message.contextLabel}
           </div>
         )}
         <div className="chat-bubble is-user">{message.text}</div>
@@ -376,11 +378,11 @@ function MessageItem({
           {message.steps.map((st) => (
             <li key={st.id} className={`tool-step is-${st.status}`}>
               {st.status === "running" ? (
-                <Loader2 size={12} className="spin text-accent" />
+                <Loader2 {...UI_ICON_PROPS} className="spin text-accent" />
               ) : st.status === "error" ? (
-                <AlertCircle size={12} className="text-danger" />
+                <AlertCircle {...UI_ICON_PROPS} className="text-danger" />
               ) : (
-                <CheckCircle2 size={12} className="text-success" />
+                <CheckCircle2 {...UI_ICON_PROPS} className="text-success" />
               )}
               <span>{describeToolStep(st)}</span>
             </li>
@@ -390,7 +392,7 @@ function MessageItem({
 
       {message.thinking && !message.text && (
         <div className="chat-thinking">
-          <Loader2 size={14} className="spin text-accent" />
+          <Loader2 {...UI_ICON_PROPS} className="spin text-accent" />
           <span>正在阅读源码并整理回答…</span>
         </div>
       )}
@@ -429,7 +431,7 @@ function MessageItem({
                             onOpenCitation(resolved, parsed.startLine, parsed.endLine)
                           }
                         >
-                          <FileCode size={12} />
+                          <FileCode {...UI_ICON_PROPS} />
                           <span>{raw}</span>
                         </button>
                       );
@@ -451,7 +453,7 @@ function MessageItem({
 
       {message.status === "done" && message.evidenceStatus === "insufficient_evidence" && (
         <div className="evidence-warning">
-          <AlertCircle size={13} />
+          <AlertCircle {...UI_ICON_PROPS} />
           <span>未在当前项目中找到足够源码证据，以上说明仅供参考。</span>
         </div>
       )}
@@ -463,7 +465,7 @@ function MessageItem({
             className="chip-button is-accent"
             onClick={() => onApplyActions(message.actions)}
           >
-            <Network size={13} /> {actionSummary(message.actions, nodeLabelById)}
+            <Network {...UI_ICON_PROPS} /> {actionSummary(message.actions, nodeLabelById)}
           </button>
         </div>
       )}
@@ -471,7 +473,7 @@ function MessageItem({
       {message.citations.length > 0 && (
         <details className="citations-box">
           <summary className="citations-summary">
-            <ChevronRight size={13} aria-hidden="true" className="citations-chevron" />
+            <ChevronRight {...UI_ICON_PROPS} className="citations-chevron" />
             <span className="citations-title">源码引用</span>
             <span className="count-badge">{message.citations.length}</span>
           </summary>
@@ -491,7 +493,7 @@ function MessageItem({
                   }）`}
                   onClick={() => onOpenCitation(c.path, c.startLine, c.endLine)}
                 >
-                  <FileCode size={12} />
+                  <FileCode {...UI_ICON_PROPS} />
                   <span className="citation-name">
                     {basename(c.path)}:{range}
                   </span>
@@ -510,7 +512,7 @@ function MessageItem({
       {message.status === "error" && message.error && (
         <div className="chat-error">
           <div className="chat-error-main">
-            <AlertCircle size={15} />
+            <AlertCircle {...UI_ICON_PROPS} />
             <div>
               <div className="chat-error-title">{message.error.title}</div>
               {message.error.detail && (
@@ -521,7 +523,7 @@ function MessageItem({
           <div className="chat-error-actions">
             {message.error.needsSettings && (
               <button type="button" className="button is-primary is-small" onClick={onOpenSettings}>
-                <Settings size={13} /> 打开设置
+                <Settings {...UI_ICON_PROPS} /> 打开设置
               </button>
             )}
             {previousQuestion && (

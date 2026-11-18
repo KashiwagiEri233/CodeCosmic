@@ -11,6 +11,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { toFriendlyError } from "../../lib/errors";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { setTheme, THEME_OPTIONS, useThemeId } from "../../lib/theme";
 import { useApp } from "../../store/app";
 import { ProviderEditor } from "./ProviderEditor";
@@ -246,7 +247,7 @@ export function SettingsDialog() {
                 className="settings-config-btn"
                 onClick={() => void handleOpenConfigFile()}
               >
-                <FileText size={13} />
+                <FileText {...UI_ICON_PROPS} />
                 打开配置文件
               </button>
               <button
@@ -255,7 +256,7 @@ export function SettingsDialog() {
                 aria-label="关闭设置"
                 onClick={() => openSettings(false)}
               >
-                <X size={15} />
+                <X {...UI_ICON_PROPS} />
               </button>
             </div>
           </header>
@@ -285,7 +286,7 @@ export function SettingsDialog() {
                     }}
                     onKeyDown={(e) => handleTabKeyDown(e, idx)}
                   >
-                    <Icon size={15} />
+                    <Icon {...UI_ICON_PROPS} />
                     <span>{item.label}</span>
                   </button>
                 );
@@ -336,7 +337,7 @@ export function SettingsDialog() {
                           </span>
                           <span className="theme-card-name">
                             {option.label}
-                            {themeId === option.id ? <Check size={13} /> : null}
+                            {themeId === option.id ? <Check {...UI_ICON_PROPS} /> : null}
                           </span>
                           <span className="theme-card-desc">{option.description}</span>
                         </button>
@@ -549,7 +550,7 @@ export function SettingsDialog() {
                       className="provider-add-btn"
                       onClick={() => setEditor({ mode: "add" })}
                     >
-                      <Plus size={15} />
+                      <Plus {...UI_ICON_PROPS} />
                       添加模型提供商
                     </button>
                   </div>

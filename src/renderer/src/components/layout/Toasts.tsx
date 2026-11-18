@@ -1,4 +1,5 @@
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from "lucide-react";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { useApp } from "../../store/app";
 
 const ICONS = {
@@ -18,7 +19,7 @@ export function Toasts() {
         const Icon = ICONS[t.kind];
         return (
           <div key={t.id} className={`toast is-${t.kind}`}>
-            <Icon size={16} className="toast-icon" />
+            <Icon {...UI_ICON_PROPS} className="toast-icon" />
             <div className="toast-body">
               <div className="toast-title">{t.title}</div>
               {t.detail && <div className="toast-detail">{t.detail}</div>}
@@ -36,7 +37,7 @@ export function Toasts() {
               )}
             </div>
             <button type="button" className="icon-button is-small" aria-label="关闭通知" onClick={() => dismiss(t.id)}>
-              <X size={14} />
+              <X {...UI_ICON_PROPS} />
             </button>
           </div>
         );

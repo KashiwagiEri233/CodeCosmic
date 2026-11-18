@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, GitBranch, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { languageLabel } from "../../lib/paths";
 import { ARCHITECTURE_TAB, useApp } from "../../store/app";
 import { stageLabel } from "../architecture/stages";
@@ -24,7 +25,7 @@ export function StatusBar() {
       <div className="statusbar-group">
         {workspace && git?.isGitRepo && (
           <span className="statusbar-item" title={git.dirty ? "有未提交的更改" : "工作区干净"}>
-            <GitBranch size={13} />
+            <GitBranch {...UI_ICON_PROPS} />
             {git.branch || "detached"}
             {git.dirty && <span className="statusbar-dot" aria-label="有未提交的更改" />}
           </span>
@@ -38,7 +39,7 @@ export function StatusBar() {
           <>
             {analysis.status === "running" && (
               <button type="button" className="statusbar-item is-button" onClick={() => setActiveTab(ARCHITECTURE_TAB)}>
-                <Loader2 size={13} className="spin" />
+                <Loader2 {...UI_ICON_PROPS} className="spin" />
                 {stageLabel(analysis.stage)} {Math.round(analysis.progress * 100)}%
               </button>
             )}
@@ -53,7 +54,7 @@ export function StatusBar() {
                     : "架构分析已本地保存，下次打开直接复用"
                 }
               >
-                <CheckCircle2 size={13} className="text-success" />
+                <CheckCircle2 {...UI_ICON_PROPS} className="text-success" />
                 {snapshot?.savedInProject ? "架构已保存" : "架构图已就绪"}
               </button>
             )}
@@ -64,13 +65,13 @@ export function StatusBar() {
                 onClick={() => void runAnalysis({ force: true })}
                 title="代码已修改，当前展示已保存的架构图，点击重新分析"
               >
-                <RefreshCw size={13} className="text-warning" />
+                <RefreshCw {...UI_ICON_PROPS} className="text-warning" />
                 架构图待更新
               </button>
             )}
             {analysis.status === "error" && (
               <button type="button" className="statusbar-item is-button" onClick={() => setActiveTab(ARCHITECTURE_TAB)}>
-                <AlertTriangle size={13} className="text-danger" />
+                <AlertTriangle {...UI_ICON_PROPS} className="text-danger" />
                 架构分析未完成
               </button>
             )}
@@ -99,7 +100,7 @@ export function StatusBar() {
               : "AI 模型设置"
           }
         >
-          <Sparkles size={13} className={modelLabel ? "text-accent" : undefined} />
+          <Sparkles {...UI_ICON_PROPS} />
           {modelLabel ? modelLabel : "AI 模型未设置"}
         </button>
       </div>

@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { KIND_META } from "./ArchNode";
+import { UI_ICON_PROPS } from "../../lib/icons";
 import { readThemeColors, useThemeId } from "../../lib/theme";
 import { buildMermaidConfig, MERMAID_SVG_SANITIZE_OPTIONS } from "./mermaid-config";
 import {
@@ -680,7 +681,7 @@ export const MermaidDiagram = forwardRef<MermaidDiagramHandle, MermaidDiagramPro
               disabled={!ready}
               onClick={() => stepZoom(1 / ZOOM_STEP)}
             >
-              <Minus size={14} />
+              <Minus {...UI_ICON_PROPS} />
             </button>
             <span className="mermaid-zoom-pct">{formattedZoom}</span>
             <button
@@ -691,7 +692,7 @@ export const MermaidDiagram = forwardRef<MermaidDiagramHandle, MermaidDiagramPro
               disabled={!ready}
               onClick={() => stepZoom(ZOOM_STEP)}
             >
-              <Plus size={14} />
+              <Plus {...UI_ICON_PROPS} />
             </button>
           </div>
           <button
@@ -701,7 +702,7 @@ export const MermaidDiagram = forwardRef<MermaidDiagramHandle, MermaidDiagramPro
             disabled={!ready}
             onClick={fitDiagram}
           >
-            <ScanSearch size={13} /> 适应画布
+            <ScanSearch {...UI_ICON_PROPS} /> 适应画布
           </button>
         </div>
 

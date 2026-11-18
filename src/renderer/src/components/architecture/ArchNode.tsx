@@ -2,6 +2,7 @@ import type { GraphNode, GraphNodeKind } from "@shared/graph";
 import { Handle, NodeToolbar, Position, type Node, type NodeProps } from "@xyflow/react";
 import { Boxes, Database, FileCode, Server, User, type LucideIcon } from "lucide-react";
 import { memo, useState } from "react";
+import { UI_ICON_PROPS } from "../../lib/icons";
 
 export const KIND_META: Record<GraphNodeKind, { label: string; icon: LucideIcon; tone: string }> = {
   module: { label: "模块", icon: Boxes, tone: "blue" },
@@ -51,7 +52,7 @@ export const ArchNode = memo(function ArchNode({ data }: NodeProps<ArchFlowNode>
         isConnectable={false}
       />
       <div className="arch-node-icon">
-        <Icon size={18} strokeWidth={1.8} />
+        <Icon {...UI_ICON_PROPS} />
       </div>
       <div className="arch-node-text">
         <div className="arch-node-label">{node.label}</div>
