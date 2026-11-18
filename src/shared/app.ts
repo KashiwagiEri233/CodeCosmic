@@ -140,6 +140,8 @@ export interface AppSettings {
   hasApiKey: boolean;
   /** Use the AI model to produce a more readable architecture diagram when available. */
   smartArchitecture: boolean;
+  /** Also persist architecture snapshots into `<workspace>/.codecosmic/architecture.json`. */
+  autoSaveArchitectureToProject?: boolean;
   /** Last active UI theme so window chrome matches on startup before renderer loads. */
   theme?: ThemeId;
 }
@@ -150,6 +152,7 @@ export interface SaveSettingsRequest {
   /** `undefined` keeps the stored key, empty string clears it. */
   apiKey?: string;
   smartArchitecture: boolean;
+  autoSaveArchitectureToProject?: boolean;
 }
 
 export interface IpcErrorPayload {

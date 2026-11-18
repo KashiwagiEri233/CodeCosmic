@@ -36,6 +36,7 @@ interface StoredSettings {
   provider: string | null;
   modelId: string | null;
   smartArchitecture: boolean;
+  autoSaveArchitectureToProject: boolean;
   theme: ThemeId;
   /** provider id -> encrypted (base64) or plain-prefixed API key */
   keys: Record<string, string>;
@@ -47,6 +48,7 @@ const DEFAULT_SETTINGS: StoredSettings = {
   provider: null,
   modelId: null,
   smartArchitecture: true,
+  autoSaveArchitectureToProject: false,
   theme: DEFAULT_THEME_ID,
   keys: {},
   providers: {},
@@ -239,11 +241,12 @@ export class SettingsService {
   }
 
   get(): AppSettings {
-    const { provider, modelId, smartArchitecture, keys } = this.settings;
+    const { provider, modelId, smartArchitecture, autoSaveArchitectureToProject, keys } = this.settings;
     return {
       provider,
       modelId,
       smartArchitecture,
+      autoSaveArchitectureToProject: Boolean(autoSaveArchitectureToProject),
       hasApiKey: provider ? Boolean(keys[provider]) : false,
       theme: this.getTheme(),
     };
@@ -273,6 +276,9 @@ export class SettingsService {
     this.settings.provider = request.provider || null;
     this.settings.modelId = request.modelId || null;
     this.settings.smartArchitecture = Boolean(request.smartArchitecture);
+    if (request.autoSaveArchitectureToProject !== undefined) {
+      this.settings.autoSaveArchitectureToProject = Boolean(request.autoSaveArchitectureToProject);
+    }
 
     const provider = this.settings.provider;
     if (provider && request.apiKey !== undefined) {

@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai/providers/faux";
@@ -389,6 +389,224 @@ describe("AnalyzerService (GitDiagram pipeline + TS static analysis)", () => {
       expect(snapshot.compiledDiagram).toContain("node_auth");
     } finally {
       backend.dispose();
+    }
+  });
+
+  it("reuses saved LLM snapshot across restarts, build outputs, and mtime-only changes without calling LLM", async () => {
+    const dataDir = await makeTempDir("cc-data-");
+    const repoDir = await makeTempDir("cc-repo-");
+    await cp(SAMPLE_REPO, repoDir, { recursive: true });
+
+    let firstCalls = 0;
+    const sampleLlmResponse = () =>
+      JSON.stringify({
+        explanation: "Saved AI architecture overview.",
+        graph: {
+          groups: [{ id: "backend", label: "Backend" }],
+          nodes: [
+            {
+              id: "routes",
+              label: "API Routes",
+              type: "router",
+              description: null,
+              groupId: "backend",
+              path: "src/api/routes.ts",
+              shape: "box",
+            },
+            {
+              id: "auth",
+              label: "Auth Service",
+              type: "service",
+              description: null,
+              groupId: "backend",
+              path: "src/services/auth.ts",
+              shape: "box",
+            },
+          ],
+          edges: [
+            {
+              from: "routes",
+              to: "auth",
+              label: "calls",
+              description: null,
+              style: "solid",
+              evidencePath: "src/api/routes.ts",
+            },
+          ],
+        },
+      });
+
+    const backend1 = new CodeCosmicBackend({
+      dataDir,
+      inMemorySessions: true,
+      llmComplete: async () => {
+        firstCalls++;
+        return sampleLlmResponse();
+      },
+    });
+    try {
+      const info1 = await backend1.workspace.openWorkspace(repoDir);
+      const snap1 = await backend1.analyzer.analyzeWorkspace({
+        workspaceId: info1.workspaceId,
+        useLlm: true,
+      });
+      expect(firstCalls).toBe(1);
+      expect(snap1.mode).toBe("hybrid");
+      expect(snap1.archRevision).toBeTruthy();
+      expect(snap1.sourceHash).toBeTruthy();
+    } finally {
+      backend1.dispose();
+    }
+
+    // Mutate compiled output artifact and touch a source file timestamp without changing content
+    await mkdir(path.join(repoDir, "out/renderer/assets"), { recursive: true });
+    await writeFile(path.join(repoDir, "out/renderer/assets/index.js"), "console.log(1);\n");
+    const futureTime = new Date(Date.now() + 60_000);
+    await utimes(path.join(repoDir, "src/api/routes.ts"), futureTime, futureTime);
+
+    let secondCalls = 0;
+    const backend2 = new CodeCosmicBackend({
+      dataDir,
+      inMemorySessions: true,
+      llmComplete: async () => {
+        secondCalls++;
+        throw new Error("LLM should not be called when source content is unchanged.");
+      },
+    });
+    try {
+      const info2 = await backend2.workspace.openWorkspace(repoDir);
+      const cached = await backend2.analyzer.getCachedSnapshot(info2.workspaceId);
+      expect(cached).not.toBeNull();
+      expect(cached?.stale).toBe(false);
+      expect(cached?.mode).toBe("hybrid");
+
+      const snap2 = await backend2.analyzer.analyzeWorkspace({
+        workspaceId: info2.workspaceId,
+        useLlm: true,
+      });
+      expect(secondCalls).toBe(0);
+      expect(snap2.stats?.cacheHit).toBe(true);
+      expect(snap2.mode).toBe("hybrid");
+    } finally {
+      backend2.dispose();
+    }
+  });
+
+  it("saves snapshot to project (.codecosmic/architecture.json) and reuses it across moved/cloned paths", async () => {
+    const dataDir1 = await makeTempDir("cc-data1-");
+    const dataDir2 = await makeTempDir("cc-data2-");
+    const repoDir = await makeTempDir("cc-repo-orig-");
+    const movedRepoDir = await makeTempDir("cc-repo-moved-");
+    await cp(SAMPLE_REPO, repoDir, { recursive: true });
+
+    let llmCalls1 = 0;
+    const backend1 = new CodeCosmicBackend({
+      dataDir: dataDir1,
+      inMemorySessions: true,
+      llmComplete: async () => {
+        llmCalls1++;
+        return JSON.stringify({
+          explanation: "Portable saved architecture.",
+          graph: {
+            groups: [{ id: "core", label: "Core" }],
+            nodes: [
+              {
+                id: "auth",
+                label: "Auth Service",
+                type: "service",
+                description: null,
+                groupId: "core",
+                path: "src/services/auth.ts",
+                shape: "box",
+              },
+            ],
+            edges: [],
+          },
+        });
+      },
+    });
+
+    let revBeforeSave = "";
+    try {
+      const info1 = await backend1.workspace.openWorkspace(repoDir);
+      revBeforeSave = info1.revision;
+      await backend1.analyzer.analyzeWorkspace({
+        workspaceId: info1.workspaceId,
+        useLlm: true,
+      });
+      expect(llmCalls1).toBe(1);
+
+      const saved = await backend1.analyzer.saveSnapshotToProject(info1.workspaceId);
+      expect(saved.savedInProject).toBe(true);
+      expect(saved.savedAt).toBeTruthy();
+
+      const projectJson = await readFile(
+        path.join(repoDir, ".codecosmic/architecture.json"),
+        "utf8",
+      );
+      expect(projectJson).toContain("Portable saved architecture.");
+
+      // Saving .codecosmic/architecture.json must not alter workspace revision
+      const infoAfter = await backend1.workspace.getWorkspaceInfo(info1.workspaceId);
+      expect(infoAfter.revision).toBe(revBeforeSave);
+    } finally {
+      backend1.dispose();
+    }
+
+    // Clone/move repo to a completely different path with a brand new AppData directory
+    await cp(repoDir, movedRepoDir, { recursive: true });
+
+    let llmCalls2 = 0;
+    const backend2 = new CodeCosmicBackend({
+      dataDir: dataDir2,
+      inMemorySessions: true,
+      llmComplete: async () => {
+        llmCalls2++;
+        throw new Error("Should reuse .codecosmic/architecture.json without calling LLM");
+      },
+    });
+    try {
+      const movedInfo = await backend2.workspace.openWorkspace(movedRepoDir);
+      const cached = await backend2.analyzer.getCachedSnapshot(movedInfo.workspaceId);
+      expect(cached).not.toBeNull();
+      expect(cached?.workspaceId).toBe(movedInfo.workspaceId);
+      expect(cached?.savedInProject).toBe(true);
+      expect(cached?.stale).toBe(false);
+      expect(cached?.mode).toBe("hybrid");
+
+      const analyzed = await backend2.analyzer.analyzeWorkspace({
+        workspaceId: movedInfo.workspaceId,
+        useLlm: true,
+      });
+      expect(llmCalls2).toBe(0);
+      expect(analyzed.stats?.cacheHit).toBe(true);
+      expect(analyzed.savedInProject).toBe(true);
+
+      // Static fallback run also excludes .codecosmic artifacts from scannedDirectories
+      const staticSnap = await backend2.analyzer.analyzeWorkspace({
+        workspaceId: movedInfo.workspaceId,
+        forceRefresh: true,
+        useLlm: false,
+      });
+      expect(staticSnap.scannedDirectories?.some((d) => d.includes(".codecosmic"))).toBe(false);
+      expect(staticSnap.nodes.some((n) => (n.path ?? "").includes(".codecosmic"))).toBe(false);
+      expect(staticSnap.savedInProject).toBe(false);
+
+      // Re-analyzing with saveToProject syncs .codecosmic/architecture.json automatically
+      const syncedSnap = await backend2.analyzer.analyzeWorkspace({
+        workspaceId: movedInfo.workspaceId,
+        forceRefresh: true,
+        useLlm: false,
+        saveToProject: true,
+      });
+      expect(syncedSnap.savedInProject).toBe(true);
+
+      // Corrupted .codecosmic/architecture.json falls back cleanly without crashing
+      await writeFile(path.join(movedRepoDir, ".codecosmic/architecture.json"), "{bad json", "utf8");
+      const loadedInvalid = await backend2.persistence.loadProjectSnapshot(movedRepoDir);
+      expect(loadedInvalid).toBeNull();
+    } finally {
+      backend2.dispose();
     }
   });
 });

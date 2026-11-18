@@ -76,6 +76,9 @@ export function registerIpcHandlers(
   handle(IPC_CHANNELS.ANALYZER_GET_CACHED, ({ workspaceId }) =>
     backend.analyzer.getCachedSnapshot(workspaceId),
   );
+  handle(IPC_CHANNELS.ANALYZER_SAVE_TO_PROJECT, ({ workspaceId }) =>
+    backend.analyzer.saveSnapshotToProject(workspaceId),
+  );
   handle(IPC_CHANNELS.ANALYZER_CANCEL, ({ workspaceId }) => ({
     cancelled: backend.analyzer.cancelAnalysis(workspaceId),
   }));

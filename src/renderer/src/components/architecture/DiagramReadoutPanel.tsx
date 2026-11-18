@@ -15,9 +15,22 @@ interface DiagramReadoutPanelProps {
   snapshot: ArchitectureSnapshot | null;
   streamingText?: string;
   isStreaming: boolean;
+  graphStale?: boolean;
   onSelectNode: (nodeId: string) => void;
   onOpenFile: (path: string, range?: { startLine: number; endLine?: number }) => void;
   onClose: () => void;
+}
+
+function formatSavedTime(iso?: string): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function inlineProse(text: string): ReactNode[] {
@@ -62,6 +75,7 @@ export const DiagramReadoutPanel = memo(function DiagramReadoutPanel({
   snapshot,
   streamingText,
   isStreaming,
+  graphStale,
   onSelectNode,
   onOpenFile,
   onClose,
@@ -268,6 +282,26 @@ export const DiagramReadoutPanel = memo(function DiagramReadoutPanel({
           </div>
         )}
 
+        {snapshot && (
+          <div className="readout-save-meta">
+            <span className="readout-save-tag">
+              {snapshot.mode === "hybrid" ? "智能梳理" : "结构梳理"}
+            </span>
+            <span className={`readout-save-tag${snapshot.savedInProject ? " is-project" : ""}`}>
+              {snapshot.savedInProject ? "已保存到项目" : "已本地缓存"}
+            </span>
+            {formatSavedTime(snapshot.savedAt ?? snapshot.generatedAt) && (
+              <span className="readout-save-time">
+                {formatSavedTime(snapshot.savedAt ?? snapshot.generatedAt)}
+              </span>
+            )}
+          </div>
+        )}
+        {snapshot && graphStale && !isStreaming && (
+          <div className="readout-stale-note">
+            源码已有变动，当前展示上次保存的架构分析；需要同步时可点击上方“重新分析”。
+          </div>
+        )}
         {snapshot?.scannedDirectories && snapshot.scannedDirectories.length > 0 && (
           <div className="readout-footer-meta">
             <FolderTree size={12} />

@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -12,6 +12,7 @@ import { AppError } from "../src/renderer/src/lib/api.ts";
 import { getTheme, setTheme, THEME_OPTIONS } from "../src/renderer/src/lib/theme.ts";
 import { ARCHITECTURE_TAB, isDirty, useApp } from "../src/renderer/src/store/app.ts";
 import { APP_CHANNELS, DEFAULT_THEME_ID, isThemeId, THEME_CHROME } from "../src/shared/app.ts";
+import { IPC_CHANNELS } from "../src/shared/ipc.ts";
 
 async function listFilesRecursive(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -307,6 +308,97 @@ describe("CodeCosmic Frontend Store, Graph Layout & User-Facing Copy", () => {
     } finally {
       setTheme(DEFAULT_THEME_ID);
       useApp.getState().openSettings(false, "general");
+    }
+  });
+
+  it("reuses saved architecture on reopen (even when stale) without auto-reanalyzing, saves to project, and preserves snapshot on failed refresh", async () => {
+    const tempRepo = await mkdtemp(path.join(os.tmpdir(), "codecosmic-fe-repo-"));
+    await cp(path.resolve(process.cwd(), "sample-repos/ecommerce-mini"), tempRepo, {
+      recursive: true,
+    });
+
+    const originalInvoke = (globalThis as any).window.codecosmic.invoke;
+    let analyzeCount = 0;
+    let smartEnabled = false;
+    let failForceAnalyze = false;
+
+    (globalThis as any).window.codecosmic.invoke = async (channel: string, payload?: unknown) => {
+      if (channel === APP_CHANNELS.GET_SETTINGS) {
+        return {
+          ok: true,
+          data: {
+            provider: null,
+            modelId: null,
+            hasApiKey: false,
+            smartArchitecture: smartEnabled,
+            autoSaveArchitectureToProject: false,
+          },
+        };
+      }
+      if (channel === IPC_CHANNELS.ANALYZER_ANALYZE) {
+        analyzeCount++;
+        const req = payload as { forceRefresh?: boolean } | undefined;
+        if (failForceAnalyze && req?.forceRefresh) {
+          return {
+            ok: false,
+            error: { name: "AnalyzerError", code: "LLM_REQUEST_FAILED", message: "Upstream offline" },
+          };
+        }
+      }
+      return originalInvoke(channel, payload);
+    };
+
+    try {
+      await useApp.getState().init();
+      await useApp.getState().openWorkspace(tempRepo);
+
+      for (let i = 0; i < 40; i++) {
+        if (useApp.getState().snapshot && useApp.getState().analysis.status === "done") break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(analyzeCount).toBe(1);
+      expect(useApp.getState().snapshot).not.toBeNull();
+
+      // Close workspace, modify a source file on disk so snapshot becomes stale, and reopen
+      await useApp.getState().closeWorkspace();
+      const authPath = path.join(tempRepo, "src/services/auth.ts");
+      const authText = await readFile(authPath, "utf8");
+      await writeFile(authPath, `${authText}\nexport const extra = 1;\n`, "utf8");
+
+      await useApp.getState().openWorkspace(tempRepo);
+      for (let i = 0; i < 40; i++) {
+        if (useApp.getState().snapshot && useApp.getState().analysis.status === "done") break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+
+      // Opening a previously analyzed project must reuse saved snapshot without triggering analyze
+      expect(analyzeCount).toBe(1);
+      expect(useApp.getState().snapshot).not.toBeNull();
+      expect(useApp.getState().graphStale).toBe(true);
+      expect(useApp.getState().analysis.status).toBe("done");
+
+      // Explicitly save architecture analysis into the project folder
+      await useApp.getState().saveArchitectureToProject();
+      expect(useApp.getState().snapshot?.savedInProject).toBe(true);
+      const savedFile = await readFile(path.join(tempRepo, ".codecosmic/architecture.json"), "utf8");
+      expect(savedFile).toContain("\"nodes\"");
+
+      // Failed manual smart re-analysis preserves existing saved snapshot instead of overwriting with fallback
+      const prevGeneratedAt = useApp.getState().snapshot?.generatedAt;
+      smartEnabled = true;
+      failForceAnalyze = true;
+      useApp.getState().setSettings({
+        provider: "openai",
+        modelId: "gpt-4o",
+        hasApiKey: true,
+        smartArchitecture: true,
+      });
+      await useApp.getState().runAnalysis({ force: true });
+      expect(useApp.getState().snapshot?.generatedAt).toBe(prevGeneratedAt);
+      expect(useApp.getState().analysis.status).toBe("done");
+    } finally {
+      (globalThis as any).window.codecosmic.invoke = originalInvoke;
+      await rm(tempRepo, { recursive: true, force: true });
     }
   });
 });

@@ -12,6 +12,7 @@ import {
   type DiagramGraph,
 } from "../../shared/graph.ts";
 import type { PersistenceService } from "../persistence/persistence-service.ts";
+import type { SecurityLogger } from "../workspace/path-guard.ts";
 import type { WorkspaceService } from "../workspace/workspace-service.ts";
 import {
   architectureOutputSchema,
@@ -40,6 +41,11 @@ import {
   prepareRepositoryContext,
   type LocalRepoData,
 } from "./repository-context.ts";
+import {
+  computeArchRevision,
+  computeSourceContentHash,
+  evaluateSnapshotFreshness,
+} from "./snapshot-fingerprint.ts";
 import { buildLocalSourceContext } from "./source-context.ts";
 import {
   buildStaticArchitectureSnapshot,
@@ -63,6 +69,7 @@ interface ResolvedLlmTransport {
   complete: AnalyzerLlmCompleteFn;
   stream?: AnalyzerLlmStreamFn;
   preferTwoPass: boolean;
+  modelInfo?: { provider: string; modelId: string };
 }
 
 export interface AnalyzerServiceOptions {
@@ -71,6 +78,7 @@ export interface AnalyzerServiceOptions {
   modelRuntime?: ModelRuntime;
   /** Optional override for tests or custom LLM routing. */
   llmComplete?: AnalyzerLlmCompleteFn;
+  securityLogger?: SecurityLogger;
 }
 
 export class AnalyzerError extends Error {
@@ -88,6 +96,7 @@ export class AnalyzerService {
   private readonly persistence: PersistenceService;
   private readonly modelRuntime?: ModelRuntime;
   private readonly llmComplete?: AnalyzerLlmCompleteFn;
+  private readonly securityLogger?: SecurityLogger;
   private readonly activeControllers = new Map<string, AbortController>();
 
   constructor(options: AnalyzerServiceOptions) {
@@ -95,13 +104,85 @@ export class AnalyzerService {
     this.persistence = options.persistence;
     this.modelRuntime = options.modelRuntime;
     this.llmComplete = options.llmComplete;
+    this.securityLogger = options.securityLogger;
   }
 
   async getCachedSnapshot(
     workspaceId: string,
   ): Promise<ArchitectureSnapshot | null> {
-    this.workspaceService.getWorkspaceRecord(workspaceId);
-    return this.persistence.loadSnapshot(workspaceId);
+    const record = this.workspaceService.getWorkspaceRecord(workspaceId);
+    const saved = await this.persistence.resolveBestSnapshot(
+      workspaceId,
+      record.realRootPath,
+      this.securityLogger,
+    );
+    if (!saved) return null;
+
+    const scan = await this.workspaceService.scanWorkspace(workspaceId);
+    const freshness = await evaluateSnapshotFreshness({
+      snapshot: saved,
+      revision: scan.info.revision,
+      realRootPath: record.realRootPath,
+      pathTypes: scan.pathTypes,
+      blobs: scan.blobs,
+    });
+
+    const resolved: ArchitectureSnapshot = {
+      ...saved,
+      workspaceId,
+      stale: !freshness.fresh,
+    };
+
+    if (saved.savedInProject) {
+      const appSnap = await this.persistence.loadSnapshot(workspaceId);
+      if (
+        !appSnap ||
+        appSnap.generatedAt !== resolved.generatedAt ||
+        appSnap.revision !== resolved.revision
+      ) {
+        await this.persistence.saveSnapshot(resolved);
+      }
+    }
+
+    return resolved;
+  }
+
+  async saveSnapshotToProject(
+    workspaceId: string,
+  ): Promise<ArchitectureSnapshot> {
+    const record = this.workspaceService.getWorkspaceRecord(workspaceId);
+    const current = await this.persistence.resolveBestSnapshot(
+      workspaceId,
+      record.realRootPath,
+      this.securityLogger,
+    );
+    if (!current) {
+      throw new AnalyzerError(
+        "No architecture snapshot available to save.",
+        "NO_SNAPSHOT_TO_SAVE",
+      );
+    }
+
+    const scan = await this.workspaceService.scanWorkspace(workspaceId);
+    const freshness = await evaluateSnapshotFreshness({
+      snapshot: current,
+      revision: scan.info.revision,
+      realRootPath: record.realRootPath,
+      pathTypes: scan.pathTypes,
+      blobs: scan.blobs,
+    });
+
+    const saved = await this.persistence.saveProjectSnapshot(
+      record.realRootPath,
+      { ...current, workspaceId },
+      this.securityLogger,
+    );
+    const persistedForAppData: ArchitectureSnapshot = {
+      ...saved,
+      stale: !freshness.fresh,
+    };
+    await this.persistence.saveSnapshot(persistedForAppData);
+    return persistedForAppData;
   }
 
   cancelAnalysis(workspaceId: string): boolean {
@@ -155,27 +236,59 @@ export class AnalyzerService {
       });
 
       if (!forceRefresh) {
-        const cached = await this.persistence.loadSnapshot(workspaceId);
-        if (cached && cached.revision === info.revision && !cached.stale && cached.compiledDiagram) {
-          const hit: ArchitectureSnapshot = {
-            ...cached,
-            stats: cached.stats
-              ? { ...cached.stats, cacheHit: true }
-              : undefined,
-          };
-          emit({
-            status: "cached",
-            message: "Loaded cached architecture snapshot.",
-            progress: 1,
-            snapshot: hit,
+        const cached = await this.persistence.resolveBestSnapshot(
+          workspaceId,
+          record.realRootPath,
+          this.securityLogger,
+        );
+        if (cached && cached.compiledDiagram) {
+          const freshness = await evaluateSnapshotFreshness({
+            snapshot: cached,
+            revision: info.revision,
+            realRootPath: record.realRootPath,
+            pathTypes: scan.pathTypes,
+            blobs: scan.blobs,
+            signal: controller.signal,
           });
-          emit({
-            status: "complete",
-            message: "Architecture snapshot ready.",
-            progress: 1,
-            snapshot: hit,
-          });
-          return hit;
+          const modeCompatible = !(useLlm === true && cached.mode === "static");
+          if (freshness.fresh && modeCompatible) {
+            let hit: ArchitectureSnapshot = {
+              ...cached,
+              workspaceId,
+              stale: false,
+              stats: cached.stats
+                ? { ...cached.stats, cacheHit: true }
+                : undefined,
+            };
+            if (options.saveToProject && !hit.savedInProject) {
+              const savedProj = await this.persistence.saveProjectSnapshot(
+                record.realRootPath,
+                hit,
+                this.securityLogger,
+              );
+              hit = {
+                ...savedProj,
+                stats: hit.stats,
+              };
+            }
+            await this.persistence.saveSnapshot({
+              ...hit,
+              stats: hit.stats ? { ...hit.stats, cacheHit: false } : undefined,
+            });
+            emit({
+              status: "cached",
+              message: "Loaded cached architecture snapshot.",
+              progress: 1,
+              snapshot: hit,
+            });
+            emit({
+              status: "complete",
+              message: "Architecture snapshot ready.",
+              progress: 1,
+              snapshot: hit,
+            });
+            return hit;
+          }
         }
       }
 
@@ -208,7 +321,9 @@ export class AnalyzerService {
       }
 
       let snapshot: ArchitectureSnapshot;
+      let activeTransport: ResolvedLlmTransport | null = null;
       if (useLlm !== false && llmTransport) {
+        activeTransport = llmTransport;
         snapshot = await this.runLlmArchitecturePipeline({
           workspaceId,
           revision: info.revision,
@@ -233,6 +348,32 @@ export class AnalyzerService {
           repoData,
           sourceContext,
         });
+      }
+
+      const archRevision = computeArchRevision(scan.pathTypes, scan.blobs);
+      const sourceHash = await computeSourceContentHash(
+        record.realRootPath,
+        scan.pathTypes,
+        scan.blobs,
+        controller.signal,
+      );
+      snapshot = {
+        ...snapshot,
+        archRevision,
+        ...(sourceHash ? { sourceHash } : {}),
+        savedAt: snapshot.generatedAt,
+        savedInProject: false,
+        ...(activeTransport?.modelInfo && snapshot.mode === "hybrid"
+          ? { model: activeTransport.modelInfo }
+          : {}),
+      };
+
+      if (options.saveToProject) {
+        snapshot = await this.persistence.saveProjectSnapshot(
+          record.realRootPath,
+          snapshot,
+          this.securityLogger,
+        );
       }
 
       await this.persistence.saveSnapshot(snapshot);
@@ -436,6 +577,10 @@ export class AnalyzerService {
       complete,
       stream,
       preferTwoPass: true,
+      modelInfo: {
+        provider: modelToUse.provider,
+        modelId: modelToUse.id,
+      },
     };
   }
 

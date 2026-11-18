@@ -2314,6 +2314,47 @@ button:disabled {
   color: var(--text-muted);
 }
 
+.readout-save-meta {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.readout-save-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.readout-save-tag.is-project {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.readout-save-time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout-stale-note {
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
 .arch-view-switch {
   display: inline-flex;
   align-items: center;
@@ -3615,6 +3656,13 @@ dialog::backdrop {
   background: var(--accent-soft);
   border-color: var(--accent-border);
   color: var(--accent);
+  font-weight: 500;
+}
+
+.chip-button.is-saved {
+  background: var(--ok-soft);
+  border-color: var(--accent-border);
+  color: var(--ok-text);
   font-weight: 500;
 }
 

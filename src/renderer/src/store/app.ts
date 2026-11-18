@@ -138,6 +138,7 @@ export interface AppState extends Layout {
   snapshot: ArchitectureSnapshot | null;
   analysis: AnalysisState;
   graphStale: boolean;
+  savingSnapshot: boolean;
   selectedNodeId: string | null;
   highlight: { nodeIds: string[]; edgeIds: string[]; nonce: number };
   focusRequest: { nodeId: string; nonce: number } | null;
@@ -179,6 +180,7 @@ export interface AppState extends Layout {
 
   runAnalysis: (options?: { force?: boolean }) => Promise<void>;
   cancelAnalysis: () => Promise<void>;
+  saveArchitectureToProject: () => Promise<void>;
   handleAnalysisEvent: (event: AnalysisProgressEvent) => void;
   selectNode: (nodeId: string | null) => void;
   applyGraphActions: (actions: AgentGraphAction[], options?: { reveal?: boolean }) => void;
@@ -273,6 +275,7 @@ export const useApp = create<AppState>((set, get) => {
     snapshot: null,
     analysis: { status: "idle", progress: 0 },
     graphStale: false,
+    savingSnapshot: false,
     selectedNodeId: null,
     highlight: { nodeIds: [], edgeIds: [], nonce: 0 },
     focusRequest: null,
@@ -344,6 +347,7 @@ export const useApp = create<AppState>((set, get) => {
           void api.abortAgent(current.workspaceId).catch(() => undefined);
         }
         activeAssistantId = null;
+        const aToken = ++analysisToken;
         set({
           workspace: info,
           openingWorkspace: false,
@@ -357,8 +361,9 @@ export const useApp = create<AppState>((set, get) => {
           reveal: null,
           cursor: null,
           snapshot: null,
-          analysis: { status: "running", stage: "started", progress: 0.02 },
+          analysis: { status: "running", stage: "cached", progress: 0.05 },
           graphStale: false,
+          savingSnapshot: false,
           selectedNodeId: null,
           highlight: { nodeIds: [], edgeIds: [], nonce: 0 },
           focusRequest: null,
@@ -373,15 +378,6 @@ export const useApp = create<AppState>((set, get) => {
         void get().refreshTree();
         void get().refreshGit();
         void get().refreshRecent();
-
-        api
-          .getCachedSnapshot(info.workspaceId)
-          .then((cached) => {
-            if (cached && get().workspace?.workspaceId === info.workspaceId && !get().snapshot) {
-              set({ snapshot: cached });
-            }
-          })
-          .catch(() => undefined);
 
         api
           .getAgentHistory(info.workspaceId)
@@ -403,7 +399,27 @@ export const useApp = create<AppState>((set, get) => {
           })
           .catch(() => undefined);
 
-        void get().runAnalysis();
+        api
+          .getCachedSnapshot(info.workspaceId)
+          .catch(() => null)
+          .then((cached) => {
+            if (
+              token !== workspaceToken ||
+              aToken !== analysisToken ||
+              get().workspace?.workspaceId !== info.workspaceId
+            ) {
+              return;
+            }
+            if (cached) {
+              set({
+                snapshot: cached,
+                analysis: { status: "done", stage: "cached", progress: 1 },
+                graphStale: Boolean(cached.stale),
+              });
+              return;
+            }
+            void get().runAnalysis();
+          });
       } catch (error) {
         if (token !== workspaceToken) return;
         set({ openingWorkspace: false });
@@ -434,6 +450,7 @@ export const useApp = create<AppState>((set, get) => {
         snapshot: null,
         analysis: { status: "idle", progress: 0 },
         graphStale: false,
+        savingSnapshot: false,
         selectedNodeId: null,
         highlight: { nodeIds: [], edgeIds: [], nonce: 0 },
         messages: [],
@@ -656,12 +673,14 @@ export const useApp = create<AppState>((set, get) => {
       const token = ++analysisToken;
       const settings = get().settings;
       const smart = settings?.smartArchitecture ?? true;
+      const previousSnapshot = get().snapshot;
       set({ analysis: { status: "running", stage: "started", progress: 0.02 } });
 
       const request = {
         workspaceId: ws.workspaceId,
         forceRefresh: options.force ?? false,
         ...(smart ? {} : { useLlm: false }),
+        ...(settings?.autoSaveArchitectureToProject ? { saveToProject: true } : {}),
         ...(settings?.provider && settings.modelId
           ? { provider: settings.provider, modelId: settings.modelId }
           : {}),
@@ -678,8 +697,17 @@ export const useApp = create<AppState>((set, get) => {
           set((s) => ({ analysis: { status: s.snapshot ? "done" : "error", progress: 0, error: fe } }));
           return;
         }
+        if (previousSnapshot) {
+          set({ analysis: { status: "done", progress: 1, error: fe } });
+          get().pushToast({
+            kind: "warning",
+            title: "重新分析未成功，已保留当前保存的架构图。",
+            detail: fe.needsSettings ? "请先检查 AI 模型与密钥设置。" : fe.detail,
+          });
+          return;
+        }
         if (smart) {
-          // Fall back to the basic diagram built from the project's own structure.
+          // Fall back to the basic diagram built from the project's own structure when no saved diagram exists.
           try {
             set({ analysis: { status: "running", stage: "scanning", progress: 0.4 } });
             const snapshot = await api.analyze({ ...request, forceRefresh: true, useLlm: false });
@@ -699,6 +727,29 @@ export const useApp = create<AppState>((set, get) => {
           }
         }
         set({ analysis: { status: "error", progress: 0, error: fe } });
+      }
+    },
+
+    async saveArchitectureToProject() {
+      const ws = get().workspace;
+      if (!ws || !get().snapshot || get().savingSnapshot) return;
+      set({ savingSnapshot: true });
+      try {
+        const saved = await api.saveSnapshotToProject(ws.workspaceId);
+        if (get().workspace?.workspaceId !== ws.workspaceId) return;
+        set({ snapshot: saved, savingSnapshot: false });
+        void get().refreshTree();
+        get().pushToast({
+          kind: "success",
+          title: "已保存项目架构分析",
+          detail: "已写入 .codecosmic/architecture.json，下次打开将直接复用。",
+        });
+      } catch (error) {
+        if (get().workspace?.workspaceId === ws.workspaceId) {
+          set({ savingSnapshot: false });
+        }
+        const fe = toFriendlyError(error, "无法保存架构分析到项目目录。");
+        get().pushToast({ kind: "error", title: fe.title, detail: fe.detail });
       }
     },
 

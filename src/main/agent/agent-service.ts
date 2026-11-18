@@ -128,7 +128,11 @@ export class CodeCosmicAgentService {
       });
     }
 
-    const snapshot = await this.persistence.loadSnapshot(workspaceId);
+    const snapshot = await this.persistence.resolveBestSnapshot(
+      workspaceId,
+      record.realRootPath,
+      this.securityLogger,
+    );
     const currentContext = this.getContext(workspaceId);
     const systemPrompt = buildCodeCosmicAgentSystemPrompt({
       workspace: info,
@@ -470,7 +474,12 @@ export class CodeCosmicAgentService {
       workspaceId: params.workspaceId,
       realRootPath: params.realRootPath,
       workspaceService: this.workspaceService,
-      getSnapshot: () => this.persistence.loadSnapshot(params.workspaceId),
+      getSnapshot: () =>
+        this.persistence.resolveBestSnapshot(
+          params.workspaceId,
+          params.realRootPath,
+          this.securityLogger,
+        ),
       getContext: () =>
         entryHolder.current?.context ?? this.getContext(params.workspaceId),
       getActionCollector: () => entryHolder.current?.activeCollector ?? null,

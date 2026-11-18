@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowDownUp,
   ArrowLeftRight,
+  BookmarkCheck,
   CheckCircle2,
   Download,
   FileCode,
@@ -12,6 +13,7 @@ import {
   Loader2,
   Maximize2,
   RefreshCw,
+  Save,
   Search,
   Settings,
   Sparkles,
@@ -34,6 +36,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
   const snapshot = useApp((s) => s.snapshot);
   const analysis = useApp((s) => s.analysis);
   const graphStale = useApp((s) => s.graphStale);
+  const savingSnapshot = useApp((s) => s.savingSnapshot);
   const selectedNodeId = useApp((s) => s.selectedNodeId);
   const highlight = useApp((s) => s.highlight);
   const focusRequest = useApp((s) => s.focusRequest);
@@ -43,6 +46,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
   const setLayoutDirection = useApp((s) => s.setLayoutDirection);
   const runAnalysis = useApp((s) => s.runAnalysis);
   const cancelAnalysis = useApp((s) => s.cancelAnalysis);
+  const saveArchitectureToProject = useApp((s) => s.saveArchitectureToProject);
   const openFile = useApp((s) => s.openFile);
   const openSettings = useApp((s) => s.openSettings);
   const pushToast = useApp((s) => s.pushToast);
@@ -356,6 +360,26 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
           )}
           <button
             type="button"
+            className={`chip-button${snapshot.savedInProject ? " is-saved" : ""}`}
+            disabled={analysis.status === "running" || savingSnapshot}
+            onClick={() => void saveArchitectureToProject()}
+            title={
+              snapshot.savedInProject
+                ? "已保存至项目目录 (.codecosmic/architecture.json)，点击可重新同步"
+                : "将架构分析保存到项目目录 (.codecosmic/architecture.json)，下次打开直接复用"
+            }
+          >
+            {savingSnapshot ? (
+              <Loader2 size={13} className="spin" />
+            ) : snapshot.savedInProject ? (
+              <BookmarkCheck size={13} />
+            ) : (
+              <Save size={13} />
+            )}
+            {snapshot.savedInProject ? "已保存到项目" : "保存到项目"}
+          </button>
+          <button
+            type="button"
             className="chip-button"
             disabled={analysis.status === "running"}
             onClick={() => void runAnalysis({ force: true })}
@@ -381,6 +405,7 @@ export function ArchitectureView({ visible }: { visible: boolean }) {
             snapshot={snapshot}
             streamingText={analysis.explanationText}
             isStreaming={analysis.status === "running"}
+            graphStale={graphStale}
             onSelectNode={(id) => selectNode(id)}
             onOpenFile={(filePath, range) => void openFile(filePath, range)}
             onClose={() => setShowOverview(false)}

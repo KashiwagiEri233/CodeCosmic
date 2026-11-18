@@ -53,6 +53,10 @@ const MESSAGES: Record<string, Omit<FriendlyError, "code">> = {
     title: "AI 服务未返回内容",
     detail: "请稍后重试。",
   },
+  NO_SNAPSHOT_TO_SAVE: {
+    title: "暂无可保存的架构分析",
+    detail: "请先完成项目架构分析后再保存。",
+  },
   BRIDGE_UNAVAILABLE: {
     title: "桌面服务不可用",
     detail: "请在 CodeCosmic 桌面应用中打开。",

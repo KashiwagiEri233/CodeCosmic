@@ -102,7 +102,13 @@ function inferNodeKind(
 function extractScannedDirectories(repoData: LocalRepoData): string[] {
   const dirs = new Set<string>();
   for (const [entryPath, kind] of repoData.pathTypes) {
-    if (isCompiledOutputNoise(entryPath)) continue;
+    if (
+      isCompiledOutputNoise(entryPath) ||
+      entryPath === ".codecosmic" ||
+      entryPath.startsWith(".codecosmic/")
+    ) {
+      continue;
+    }
     if (kind === "tree") {
       dirs.add(entryPath);
     } else if (entryPath.includes("/")) {
@@ -514,7 +520,9 @@ export async function buildStaticArchitectureSnapshot(params: {
       : [...repoData.pathTypes.entries()]
           .filter(
             ([filePath, kind]) =>
-              kind === "blob" && !isCompiledOutputNoise(filePath),
+              kind === "blob" &&
+              !isCompiledOutputNoise(filePath) &&
+              !filePath.startsWith(".codecosmic/"),
           )
           .map(([filePath]) => filePath)
           .sort();

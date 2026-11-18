@@ -65,7 +65,20 @@ export interface GraphEdge {
 export interface ArchitectureSnapshot {
   workspaceId: string;
   revision: string;
+  /** Architecture-only file metadata fingerprint (ignores gitHead, build artifacts, .codecosmic/). */
+  archRevision?: string;
+  /** Content hash of architecture source files so timestamp-only changes still reuse saved snapshots. */
+  sourceHash?: string;
   generatedAt: string;
+  /** ISO timestamp when this snapshot was persisted or saved to project. */
+  savedAt?: string;
+  /** True when a matching copy is saved in `<workspace>/.codecosmic/architecture.json`. */
+  savedInProject?: boolean;
+  /** Model metadata recorded when generated with an AI model. */
+  model?: {
+    provider: string;
+    modelId: string;
+  };
   mode: "static" | "hybrid";
   explanation?: string;
   /** GitDiagram-compatible compiled Mermaid flowchart definition (`flowchart TD` / `flowchart LR`). */
@@ -208,9 +221,86 @@ export interface AnalyzeWorkspaceOptions {
   forceRefresh?: boolean;
   /** When false or when no LLM model/key is configured, produces verified static snapshot. */
   useLlm?: boolean;
+  /** Also save generated snapshot to `<workspace>/.codecosmic/architecture.json`. */
+  saveToProject?: boolean;
   provider?: string;
   modelId?: string;
   apiKey?: string;
   signal?: AbortSignal;
   onProgress?: (event: AnalysisProgressEvent) => void;
+}
+
+const persistedLocationSchema = z.object({
+  path: z.string(),
+  startLine: z.number(),
+  endLine: z.number(),
+  bufferState: z.enum(["saved", "unsaved"]).optional(),
+});
+
+const persistedGroupSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  summary: z.string().nullable().optional(),
+});
+
+const persistedNodeSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  kind: z.enum(["module", "file", "service", "database", "actor"]),
+  summary: z.string().optional(),
+  groupId: z.string().nullable().optional(),
+  path: z.string().nullable().optional(),
+  shape: diagramNodeShapeSchema.nullable().optional(),
+  locations: z.array(persistedLocationSchema).default([]),
+});
+
+const persistedEdgeSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  target: z.string(),
+  label: z.string().nullable().optional(),
+  relation: z.enum(["imports", "calls", "contains", "inferred"]),
+  confidence: z.enum(["static", "inferred"]),
+  style: diagramEdgeStyleSchema.nullable().optional(),
+  evidencePath: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+});
+
+export const persistedSnapshotSchema = z.object({
+  workspaceId: z.string().min(1).default("project"),
+  revision: z.string().min(1),
+  archRevision: z.string().min(1).optional(),
+  sourceHash: z.string().min(1).optional(),
+  generatedAt: z.string().min(1),
+  savedAt: z.string().min(1).optional(),
+  savedInProject: z.boolean().optional(),
+  model: z
+    .object({
+      provider: z.string().min(1),
+      modelId: z.string().min(1),
+    })
+    .optional(),
+  mode: z.enum(["static", "hybrid"]),
+  explanation: z.string().optional(),
+  compiledDiagram: z.string().optional(),
+  scannedDirectories: z.array(z.string()).optional(),
+  groups: z.array(persistedGroupSchema).optional(),
+  nodes: z.array(persistedNodeSchema).min(1),
+  edges: z.array(persistedEdgeSchema),
+  stale: z.boolean().optional(),
+  stats: z
+    .object({
+      totalFiles: z.number(),
+      analyzedFiles: z.number(),
+      staticEdges: z.number(),
+      inferredEdges: z.number(),
+      cacheHit: z.boolean(),
+    })
+    .optional(),
+});
+
+/** Validates a parsed JSON object as an `ArchitectureSnapshot`, returning `null` if invalid. */
+export function parsePersistedSnapshot(raw: unknown): ArchitectureSnapshot | null {
+  const parsed = persistedSnapshotSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }

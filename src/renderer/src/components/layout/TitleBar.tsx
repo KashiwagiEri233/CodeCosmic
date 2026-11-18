@@ -144,6 +144,11 @@ export function TitleBar() {
         const running = st.analysis.status === "running";
         return [
           {
+            label: "保存架构分析到项目",
+            disabled: !st.workspace || !st.snapshot || running || st.savingSnapshot,
+            run: () => void st.saveArchitectureToProject(),
+          },
+          {
             label: "重新分析架构",
             disabled: !st.workspace || running,
             run: () => void st.runAnalysis({ force: true }),

@@ -6,6 +6,7 @@ import { stageLabel } from "../architecture/stages";
 export function StatusBar() {
   const workspace = useApp((s) => s.workspace);
   const git = useApp((s) => s.git);
+  const snapshot = useApp((s) => s.snapshot);
   const analysis = useApp((s) => s.analysis);
   const graphStale = useApp((s) => s.graphStale);
   const activeTab = useApp((s) => s.activeTab);
@@ -42,9 +43,18 @@ export function StatusBar() {
               </button>
             )}
             {analysis.status === "done" && !graphStale && (
-              <button type="button" className="statusbar-item is-button" onClick={() => setActiveTab(ARCHITECTURE_TAB)}>
+              <button
+                type="button"
+                className="statusbar-item is-button"
+                onClick={() => setActiveTab(ARCHITECTURE_TAB)}
+                title={
+                  snapshot?.savedInProject
+                    ? "已从项目目录加载保存的架构分析，无需重复分析"
+                    : "架构分析已本地保存，下次打开直接复用"
+                }
+              >
                 <CheckCircle2 size={13} className="text-success" />
-                架构图已就绪
+                {snapshot?.savedInProject ? "架构已保存" : "架构图已就绪"}
               </button>
             )}
             {analysis.status !== "running" && graphStale && (
@@ -52,7 +62,7 @@ export function StatusBar() {
                 type="button"
                 className="statusbar-item is-button"
                 onClick={() => void runAnalysis({ force: true })}
-                title="代码已修改，点击重新分析"
+                title="代码已修改，当前展示已保存的架构图，点击重新分析"
               >
                 <RefreshCw size={13} className="text-warning" />
                 架构图待更新

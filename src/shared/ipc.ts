@@ -32,6 +32,7 @@ export const IPC_CHANNELS = {
 
   ANALYZER_ANALYZE: "analyzer:analyze",
   ANALYZER_GET_CACHED: "analyzer:getCached",
+  ANALYZER_SAVE_TO_PROJECT: "analyzer:saveToProject",
   ANALYZER_CANCEL: "analyzer:cancel",
   ANALYZER_PROGRESS_EVENT: "analyzer:progress",
 
@@ -83,6 +84,10 @@ export interface IpcInvokeMap {
   [IPC_CHANNELS.ANALYZER_GET_CACHED]: {
     req: { workspaceId: string };
     res: ArchitectureSnapshot | null;
+  };
+  [IPC_CHANNELS.ANALYZER_SAVE_TO_PROJECT]: {
+    req: { workspaceId: string };
+    res: ArchitectureSnapshot;
   };
   [IPC_CHANNELS.ANALYZER_CANCEL]: {
     req: { workspaceId: string };

@@ -96,11 +96,14 @@ export const api = {
     workspaceId: string;
     forceRefresh?: boolean;
     useLlm?: boolean;
+    saveToProject?: boolean;
     provider?: string;
     modelId?: string;
   }) => call<ArchitectureSnapshot>(IPC_CHANNELS.ANALYZER_ANALYZE, req),
   getCachedSnapshot: (workspaceId: string) =>
     call<ArchitectureSnapshot | null>(IPC_CHANNELS.ANALYZER_GET_CACHED, { workspaceId }),
+  saveSnapshotToProject: (workspaceId: string) =>
+    call<ArchitectureSnapshot>(IPC_CHANNELS.ANALYZER_SAVE_TO_PROJECT, { workspaceId }),
   cancelAnalysis: (workspaceId: string) =>
     call<{ cancelled: boolean }>(IPC_CHANNELS.ANALYZER_CANCEL, { workspaceId }),
 

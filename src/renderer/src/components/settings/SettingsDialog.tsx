@@ -79,6 +79,7 @@ export function SettingsDialog() {
   const activeProvider = settings?.provider ?? null;
   const activeModelId = settings?.modelId ?? null;
   const smartArchitecture = settings?.smartArchitecture ?? true;
+  const autoSaveArchitectureToProject = settings?.autoSaveArchitectureToProject ?? false;
 
   const activeProviderOption = useMemo(
     () => (activeProvider ? catalog.providers.find((p) => p.id === activeProvider) : undefined),
@@ -134,12 +135,18 @@ export function SettingsDialog() {
     [modelsByProvider, activeProvider],
   );
 
-  const updateActiveSelection = async (nextProvider: string | null, nextModelId: string | null, nextSmart = smartArchitecture) => {
+  const updateActiveSelection = async (
+    nextProvider: string | null,
+    nextModelId: string | null,
+    nextSmart = smartArchitecture,
+    nextAutoSave = autoSaveArchitectureToProject,
+  ) => {
     try {
       const updated = await api.saveSettings({
         provider: nextProvider,
         modelId: nextModelId,
         smartArchitecture: nextSmart,
+        autoSaveArchitectureToProject: nextAutoSave,
       });
       setSettings(updated);
     } catch (error) {
@@ -349,6 +356,27 @@ export function SettingsDialog() {
                       <div className="checkbox-title">开启智能架构梳理</div>
                       <div className="checkbox-desc">
                         分析项目时提炼高层模块职责与架构概述；未配置模型或关闭时将根据目录与代码引用直接生成架构图。
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className="checkbox-field">
+                    <input
+                      type="checkbox"
+                      checked={autoSaveArchitectureToProject}
+                      onChange={(e) =>
+                        void updateActiveSelection(
+                          activeProvider,
+                          activeModelId,
+                          smartArchitecture,
+                          e.target.checked,
+                        )
+                      }
+                    />
+                    <div>
+                      <div className="checkbox-title">自动保存架构分析到项目目录</div>
+                      <div className="checkbox-desc">
+                        分析完成后自动写入项目内的 .codecosmic/architecture.json；即使不开启此项，本地也会自动保存分析结果并在下次打开时直接复用。
                       </div>
                     </div>
                   </label>

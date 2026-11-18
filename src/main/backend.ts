@@ -37,6 +37,7 @@ export class CodeCosmicBackend {
       persistence: this.persistence,
       modelRuntime: options.modelRuntime,
       llmComplete: options.llmComplete,
+      securityLogger: options.securityLogger,
     });
     this.agent = new CodeCosmicAgentService({
       workspaceService: this.workspace,

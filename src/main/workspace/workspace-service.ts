@@ -361,9 +361,10 @@ export class WorkspaceService {
       record.info = { ...record.info, revision };
     }
 
-    const graphMarkedStale = this.persistence
-      ? await this.persistence.markSnapshotStale(workspaceId)
-      : false;
+    const graphMarkedStale =
+      this.persistence && !isInternalCodeCosmicArtifact(cleanRel)
+        ? await this.persistence.markSnapshotStale(workspaceId)
+        : false;
 
     return {
       workspaceId,
@@ -707,6 +708,10 @@ export class WorkspaceService {
   }
 }
 
+function isInternalCodeCosmicArtifact(relPath: string): boolean {
+  return relPath === ".codecosmic" || relPath.startsWith(".codecosmic/");
+}
+
 function hashRevision(
   gitHead: string,
   files: ReadonlyArray<{ path: string; size: number; mtimeMs: number }>,
@@ -714,6 +719,7 @@ function hashRevision(
   const hash = createHash("sha256");
   hash.update(gitHead || "nogit");
   for (const file of files) {
+    if (isInternalCodeCosmicArtifact(file.path)) continue;
     hash.update(`|${file.path}:${file.size}:${Math.floor(file.mtimeMs)}`);
   }
   return hash.digest("hex").slice(0, 16);

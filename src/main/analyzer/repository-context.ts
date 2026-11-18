@@ -22,7 +22,7 @@ export interface LocalRepoData {
 }
 
 const EXCLUDED_NOISE =
-  /(^|\/)(?:\.git|node_modules|vendor|__pycache__|\.venv|venv|\.cache|\.tmp|\.vscode|\.idea|testdata|fixtures?|__mocks__|mocks?|e2e|cypress|coverage|\.next|\.turbo|\.nuxt|\.svelte-kit)(\/|$)|(?:\.test(?:-d)?|\.spec|\.generated|\.min|\.stories|\.designer)\.|(?:_pb2(?:_grpc)?\.py|\.pb(?:\.gw)?\.go|\.g\.cs)$|\.(?:pyc|pyo|pyd|so|dll|dylib|exe|class|o|obj|pdb|png|jpe?g|gif|ico|svg|ttf|woff2?|webp|map|lock)$/i;
+  /(^|\/)(?:\.git|\.codecosmic|node_modules|vendor|__pycache__|\.venv|venv|\.cache|\.tmp|\.vscode|\.idea|testdata|fixtures?|__mocks__|mocks?|e2e|cypress|coverage|\.next|\.turbo|\.nuxt|\.svelte-kit)(\/|$)|(?:\.test(?:-d)?|\.spec|\.generated|\.min|\.stories|\.designer)\.|(?:_pb2(?:_grpc)?\.py|\.pb(?:\.gw)?\.go|\.g\.cs)$|\.(?:pyc|pyo|pyd|so|dll|dylib|exe|class|o|obj|pdb|png|jpe?g|gif|ico|svg|ttf|woff2?|webp|map|lock)$/i;
 
 const COMPILED_OUT_DIRS = /(^|\/)(?:out\/renderer\/assets|dist\/assets|target\/(?:debug|release)|build\/(?:Debug|Release))(\/|$)/;
 
