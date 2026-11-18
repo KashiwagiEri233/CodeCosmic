@@ -26,8 +26,8 @@ import { PersistenceService } from "../persistence/persistence-service.ts";
 import { SettingsService } from "./settings-service.ts";
 
 const mainDir = path.dirname(fileURLToPath(import.meta.url));
-/** 1px shorter than `.titlebar` (40px) so its 1px bottom border remains visible beneath the window controls. */
-const TITLEBAR_OVERLAY_HEIGHT = 39;
+/** Matches `.titlebar` (40px) cleanly in the frameless shell. */
+const TITLEBAR_OVERLAY_HEIGHT = 40;
 
 app.setName("CodeCosmic");
 if (process.platform === "win32") {
