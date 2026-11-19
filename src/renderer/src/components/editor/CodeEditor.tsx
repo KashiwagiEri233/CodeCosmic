@@ -1,11 +1,23 @@
-import { AlertCircle, ChevronRight, Loader2, Network, Save } from "lucide-react";
+import {
+  AlertCircle,
+  ChevronRight,
+  Code2,
+  Columns2,
+  Eye,
+  Loader2,
+  MessageSquarePlus,
+  Network,
+  Save,
+  type LucideIcon,
+} from "lucide-react";
 import type { editor } from "monaco-editor";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { setActiveEditor } from "../../lib/editorRegistry";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getEditorSelection, setActiveEditor } from "../../lib/editorRegistry";
 import { FileIcon } from "../../lib/fileIcons";
 import { UI_ICON_PROPS } from "../../lib/icons";
 import { monaco } from "../../lib/monaco";
-import { ARCHITECTURE_TAB, isDirty, useApp } from "../../store/app";
+import { ARCHITECTURE_TAB, isDirty, useApp, type MarkdownViewMode } from "../../store/app";
+import { MarkdownPreview } from "./MarkdownPreview";
 
 const EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOptions = {
   theme: "codecosmic",
@@ -39,9 +51,17 @@ export default function CodeEditor() {
   const focusNode = useApp((s) => s.focusNode);
   const tabs = useApp((s) => s.tabs);
   const files = useApp((s) => s.files);
+  const allFiles = useApp((s) => s.allFiles);
+  const openFile = useApp((s) => s.openFile);
+  const markdownView = useApp((s) => s.markdownView);
+  const setMarkdownView = useApp((s) => s.setMarkdownView);
+  const attachCodeSnippet = useApp((s) => s.attachCodeSnippet);
+  const focusComposer = useApp((s) => s.focusComposer);
+  const pushToast = useApp((s) => s.pushToast);
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
+  const subscriptions = useRef<Array<{ dispose: () => void }>>([]);
   const decorations = useRef<editor.IEditorDecorationsCollection | null>(null);
   const viewStates = useRef<Map<string, editor.ICodeEditorViewState | null>>(new Map());
   const activeModelPath = useRef<string | null>(null);
@@ -50,6 +70,7 @@ export default function CodeEditor() {
   const appliedReveal = useRef(0);
   const lastShown = useRef<string | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [editorGeneration, setEditorGeneration] = useState(0);
 
   // Keep showing the previous file while a newly opened one is loading, so the
   // editor model is created directly with the file's content.
@@ -60,50 +81,68 @@ export default function CodeEditor() {
   }
   if (displayed) lastShown.current = displayed.path;
 
-  // Create the code editor instance synchronously once on mount so it initializes
-  // in parallel with the first file read instead of waiting for file content.
+  // Create the code editor instance synchronously once a host exists so it
+  // initializes in parallel with the first file read instead of waiting for content.
+  const createEditor = useCallback(
+    (host: HTMLDivElement) => {
+      const instance = monaco.editor.create(host, {
+        ...EDITOR_OPTIONS,
+        model: null,
+      });
+      editorRef.current = instance;
+      setActiveEditor(instance);
+      decorations.current = instance.createDecorationsCollection();
+
+      const cursorSub = instance.onDidChangeCursorPosition((e) => {
+        setCursor({ line: e.position.lineNumber, column: e.position.column });
+      });
+      const focusSub = instance.onDidFocusEditorText(() => {
+        setActiveEditor(instance);
+      });
+      const changeSub = instance.onDidChangeModelContent(() => {
+        if (suppressChange.current) return;
+        const targetPath = activeModelPath.current;
+        if (targetPath && !useApp.getState().files[targetPath]?.loading) {
+          const nextValue = instance.getValue();
+          lastSyncedContent.current = nextValue;
+          updateContent(targetPath, nextValue);
+        }
+      });
+      subscriptions.current = [cursorSub, focusSub, changeSub];
+
+      setMounted(true);
+      setEditorGeneration((value) => value + 1);
+    },
+    [setCursor, updateContent],
+  );
+
+  const disposeEditor = useCallback(() => {
+    for (const subscription of subscriptions.current) subscription.dispose();
+    subscriptions.current = [];
+    decorations.current?.clear();
+    decorations.current = null;
+    activeModelPath.current = null;
+    const instance = editorRef.current;
+    editorRef.current = null;
+    setActiveEditor(null);
+    instance?.dispose();
+  }, []);
+
+  // Re-attach the editor whenever React replaces the host element (for example
+  // after the architecture tab temporarily replaced the editor pane), otherwise
+  // the pane would stay empty for the rest of the session.
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    const live = editorRef.current;
+    const dom = live?.getDomNode() ?? null;
+    if (live && dom && dom.isConnected && host.contains(dom)) return;
+    if (live) disposeEditor();
+    createEditor(host);
+  });
 
-    const instance = monaco.editor.create(host, {
-      ...EDITOR_OPTIONS,
-      model: null,
-    });
-    editorRef.current = instance;
-    setActiveEditor(instance);
-    decorations.current = instance.createDecorationsCollection();
-
-    const cursorSub = instance.onDidChangeCursorPosition((e) => {
-      setCursor({ line: e.position.lineNumber, column: e.position.column });
-    });
-    const focusSub = instance.onDidFocusEditorText(() => {
-      setActiveEditor(instance);
-    });
-    const changeSub = instance.onDidChangeModelContent(() => {
-      if (suppressChange.current) return;
-      const targetPath = activeModelPath.current;
-      if (targetPath && !useApp.getState().files[targetPath]?.loading) {
-        const nextValue = instance.getValue();
-        lastSyncedContent.current = nextValue;
-        updateContent(targetPath, nextValue);
-      }
-    });
-
-    setMounted(true);
-
-    return () => {
-      cursorSub.dispose();
-      focusSub.dispose();
-      changeSub.dispose();
-      decorations.current?.clear();
-      decorations.current = null;
-      activeModelPath.current = null;
-      editorRef.current = null;
-      setActiveEditor(null);
-      instance.dispose();
-    };
-  }, [setCursor, updateContent]);
+  // Dispose the editor when this pane unmounts.
+  useEffect(() => disposeEditor, [disposeEditor]);
 
   // Dispose editor models & saved view states of closed tabs so reopening starts fresh.
   useEffect(() => {
@@ -158,7 +197,7 @@ export default function CodeEditor() {
     if (switchedModel || activeTab !== ARCHITECTURE_TAB) {
       ed.layout();
     }
-  }, [mounted, activeTab, displayed?.path, displayed?.content, displayed?.language]);
+  }, [mounted, activeTab, displayed?.path, displayed?.content, displayed?.language, editorGeneration]);
 
   // Ensure layout updates cleanly whenever switching back from the Architecture tab.
   useEffect(() => {
@@ -166,6 +205,15 @@ export default function CodeEditor() {
       editorRef.current.layout();
     }
   }, [activeTab]);
+
+  // Re-layout after the source pane is shown again from the rendered-only view.
+  useEffect(() => {
+    if (markdownView === "preview") return;
+    const ed = editorRef.current;
+    if (!ed) return;
+    const frame = requestAnimationFrame(() => ed.layout());
+    return () => cancelAnimationFrame(frame);
+  }, [markdownView]);
 
   // Apply pending "go to line" requests once the target file is loaded.
   useEffect(() => {
@@ -201,6 +249,37 @@ export default function CodeEditor() {
   if (!file) return null;
   const segments = file.path.split("/");
   const dirty = isDirty(file);
+  const isMarkdown = file.language === "markdown";
+  const showPreview = isMarkdown && markdownView !== "source";
+  const showSource = !isMarkdown || markdownView !== "preview";
+  const previewReady = !file.loading && !file.error;
+
+  const handleAttachToAgent = () => {
+    const selection = showSource ? getEditorSelection() : null;
+    const lineCount = file.content.split("\n").length;
+    const startLine = selection?.startLine ?? 1;
+    const endLine = selection?.endLine ?? lineCount;
+    const content = selection?.content ?? file.content;
+    if (!content.trim()) {
+      pushToast({ kind: "warning", title: "没有可添加的文件内容" });
+      return;
+    }
+    attachCodeSnippet({
+      id: `${file.path}:${startLine}-${endLine}`,
+      path: file.path,
+      content,
+      language: file.language,
+      startLine,
+      endLine,
+      wholeFile: !selection,
+      bufferState: dirty ? "unsaved" : "saved",
+    });
+    focusComposer();
+    pushToast({
+      kind: "success",
+      title: selection ? "已添加选中代码到 AI 对话" : "已添加当前文件到 AI 对话",
+    });
+  };
 
   return (
     <div className="code-editor">
@@ -215,6 +294,37 @@ export default function CodeEditor() {
           ))}
         </div>
         <div className="breadcrumb-actions">
+          {!file.loading && !file.error && (
+            <button
+              type="button"
+              className="chip-button"
+              onClick={handleAttachToAgent}
+              title="选中代码时添加选区，否则添加整个文件（包含尚未保存的修改）"
+            >
+              <MessageSquarePlus {...UI_ICON_PROPS} /> 添加到 AI
+            </button>
+          )}
+          {isMarkdown && (
+            <div className="md-view-switch" role="group" aria-label="文档显示方式">
+              {MARKDOWN_VIEW_CHOICES.map((option) => {
+                const Icon = option.icon;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className={`md-view-switch-btn${markdownView === option.id ? " is-active" : ""}`}
+                    aria-pressed={markdownView === option.id}
+                    aria-label={option.hint}
+                    title={option.hint}
+                    onClick={() => setMarkdownView(option.id)}
+                  >
+                    <Icon {...UI_ICON_PROPS} size={14} />
+                    <span>{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {relatedNode && (
             <button
               type="button"
@@ -249,13 +359,36 @@ export default function CodeEditor() {
             <Loader2 {...UI_ICON_PROPS} className="spin" /> 正在打开文件…
           </div>
         )}
-        <div className="code-editor-host" hidden={Boolean(file.error) || !displayed}>
-          <div ref={hostRef} style={{ width: "100%", height: "100%" }} />
+        <div className={`editor-split${showPreview && showSource ? " is-split" : ""}`}>
+          <div className="code-editor-host" hidden={Boolean(file.error) || !displayed || !showSource}>
+            <div ref={hostRef} style={{ width: "100%", height: "100%" }} />
+          </div>
+          {showPreview && previewReady && (
+            <div className="markdown-preview-pane">
+              <MarkdownPreview
+                content={file.content}
+                filePath={file.path}
+                allFiles={allFiles}
+                onOpenFile={(target) => void openFile(target)}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 }
+
+const MARKDOWN_VIEW_CHOICES: Array<{
+  id: MarkdownViewMode;
+  label: string;
+  hint: string;
+  icon: LucideIcon;
+}> = [
+  { id: "source", label: "源码", hint: "只显示文档源码", icon: Code2 },
+  { id: "split", label: "源码+预览", hint: "左侧源码，右侧渲染效果", icon: Columns2 },
+  { id: "preview", label: "预览", hint: "只显示渲染后的文档", icon: Eye },
+];
 
 function normalizePath(p: string): string {
   return p.replace(/\\/g, "/");

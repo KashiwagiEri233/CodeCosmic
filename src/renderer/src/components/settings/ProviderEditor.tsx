@@ -6,8 +6,18 @@ import {
   type ProviderOption,
   type SaveProviderResult,
 } from "@shared/app";
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Plus, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Plus,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { toFriendlyError } from "../../lib/errors";
 import { UI_ICON_PROPS } from "../../lib/icons";
@@ -128,6 +138,24 @@ export function ProviderEditor({
     return "";
   });
   const [saving, setSaving] = useState(false);
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [fetchSuccess, setFetchSuccess] = useState<string | null>(null);
+  const [fetchedModels, setFetchedModels] = useState<CustomModelSpec[]>([]);
+  const fetchedModelIds = useMemo(
+    () => new Set([...customModels, ...parseModelDraft(modelDraft)].map((model) => model.id)),
+    [customModels, modelDraft],
+  );
+  const fetchRequestSeq = useRef(0);
+
+  // Never show a model list returned for a previously selected provider.
+  useEffect(() => {
+    fetchRequestSeq.current += 1;
+    setFetchingModels(false);
+    setFetchError(null);
+    setFetchSuccess(null);
+    setFetchedModels([]);
+  }, [editingId, isCustom]);
 
   const handleSelectBuiltin = (nextId: string) => {
     setSelectedBuiltinId(nextId);
@@ -147,6 +175,51 @@ export function ProviderEditor({
     if (parsed.length === 0) return;
     setCustomModels((prev) => mergeSpecs(prev, parsed));
     setModelDraft("");
+  };
+
+  const handleFetchModels = async () => {
+    const endpoint = baseUrl.trim() || editingProvider?.defaultBaseUrl?.trim() || "";
+    if (!endpoint) {
+      setFetchError("请先填写接口地址（Base URL）。");
+      setFetchSuccess(null);
+      return;
+    }
+    const requestId = ++fetchRequestSeq.current;
+    setFetchingModels(true);
+    setFetchError(null);
+    setFetchSuccess(null);
+    setFetchedModels([]);
+    try {
+      const discovered = await api.fetchProviderModels({
+        ...(editingId ? { id: editingId } : {}),
+        baseUrl: endpoint,
+        api: isCustom ? apiProtocol : editingProvider?.api ?? "openai-completions",
+        ...(clearKey ? {} : apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+      });
+      if (requestId !== fetchRequestSeq.current) return;
+      setFetchedModels(discovered);
+      setFetchSuccess(`已获取 ${discovered.length} 个模型。`);
+    } catch (error) {
+      if (requestId !== fetchRequestSeq.current) return;
+      const fe = toFriendlyError(error, "无法获取模型列表，请检查接口配置后重试。");
+      setFetchError([fe.title, fe.detail].filter(Boolean).join("："));
+    } finally {
+      if (requestId === fetchRequestSeq.current) setFetchingModels(false);
+    }
+  };
+
+  const handleAddFetchedModel = (model: CustomModelSpec) => {
+    if (fetchedModelIds.has(model.id)) return;
+    setCustomModels((prev) => mergeSpecs(prev, [model]));
+    setFetchError(null);
+    setFetchSuccess(`已将 ${model.id} 加入模型列表，保存后生效。`);
+  };
+
+  const handleAddFetchedModels = () => {
+    if (fetchedModels.length === 0) return;
+    setCustomModels((prev) => mergeSpecs(prev, fetchedModels));
+    setFetchSuccess(`已将 ${fetchedModels.length} 个模型加入列表，保存后生效。`);
+    setFetchedModels([]);
   };
 
   const handleRemoveModel = (id: string) => {
@@ -402,9 +475,23 @@ export function ProviderEditor({
           <label htmlFor="provider-model-draft">
             {isCustom ? "模型列表" : "追加自定义模型（可选）"}
           </label>
-          {!isCustom && (
-            <span className="field-hint">内置 {builtinModelsForTarget.length} 个模型</span>
-          )}
+          <div className="model-field-actions">
+            {!isCustom && <span className="field-hint">内置 {builtinModelsForTarget.length} 个模型</span>}
+            <button
+              type="button"
+              className="link-button provider-fetch-models"
+            disabled={saving || fetchingModels || clearKey}
+            onClick={() => void handleFetchModels()}
+            title="根据接口地址与密钥读取可用模型"
+          >
+            {fetchingModels ? (
+              <Loader2 {...UI_ICON_PROPS} className="spin" />
+            ) : (
+              <Download {...UI_ICON_PROPS} />
+            )}
+              {fetchingModels ? "正在获取…" : "获取模型列表"}
+            </button>
+          </div>
         </div>
         <div className="model-add-row">
           <input
@@ -429,6 +516,47 @@ export function ProviderEditor({
             <Plus {...UI_ICON_PROPS} /> 添加
           </button>
         </div>
+        {fetchError && (
+          <p className="provider-fetch-status is-error" role="alert">
+            {fetchError}
+          </p>
+        )}
+        {fetchSuccess && (
+          <p className="provider-fetch-status is-success" role="status">
+            {fetchSuccess}
+          </p>
+        )}
+        {fetchedModels.length > 0 && (
+          <div className="fetched-models-box">
+            <div className="fetched-models-list" aria-label="获取到的模型">
+              {fetchedModels.map((model) => {
+                const added = fetchedModelIds.has(model.id);
+                return (
+                  <button
+                    key={model.id}
+                    type="button"
+                    className={`model-chip fetched-model-button${added ? " is-added" : ""}`}
+                    disabled={added}
+                    aria-pressed={added}
+                    aria-label={added ? `已添加模型 ${model.id}` : `添加模型 ${model.id}`}
+                    title={added ? "已在模型列表中" : "点击加入模型列表"}
+                    onClick={() => handleAddFetchedModel(model)}
+                  >
+                    <span>{model.id}</span>
+                    {added ? <CheckCircle2 {...UI_ICON_PROPS} /> : <Plus {...UI_ICON_PROPS} />}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="button is-small"
+              onClick={handleAddFetchedModels}
+            >
+              <Plus {...UI_ICON_PROPS} /> 加入模型列表
+            </button>
+          </div>
+        )}
         {customModels.length > 0 && (
           <div className="model-chip-list" aria-label="已添加的模型">
             {customModels.map((m) => (

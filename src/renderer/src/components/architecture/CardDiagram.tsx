@@ -24,6 +24,7 @@ import {
   type GroupFlowNode,
   type NodeVisualState,
 } from "./ArchNode";
+import { findNodeColor } from "./node-colors";
 import {
   GROUP_HEADER,
   GROUP_PADDING,
@@ -98,8 +99,11 @@ interface CardDiagramProps {
   searchQuery: string;
   focusRequest: { nodeId: string; nonce: number } | null;
   layoutDirection: "LR" | "TB";
+  /** Palette id per architecture node id. */
+  nodeColors: Record<string, string>;
   onSelectNode: (nodeId: string | null) => void;
   onDoubleClickNode: (node: GraphNode) => void;
+  onNodeContextMenu: (node: GraphNode, position: { x: number; y: number }) => void;
 }
 
 export const CardDiagram = forwardRef<CardDiagramHandle, CardDiagramProps>(
@@ -121,8 +125,10 @@ function CardDiagramInner({
   searchQuery,
   focusRequest,
   layoutDirection,
+  nodeColors,
   onSelectNode,
   onDoubleClickNode,
+  onNodeContextMenu,
   innerRef,
 }: CardDiagramProps & { innerRef: React.ForwardedRef<CardDiagramHandle> }) {
   const reactFlow = useReactFlow<FlowNodeUnion, Edge>();
@@ -282,6 +288,7 @@ function CardDiagramInner({
           highlighted: isHighlighted,
           direction: layoutDirection,
           fileCount: node.locations.length,
+          colorId: nodeColors[node.id] ?? null,
         },
       };
     });
@@ -340,7 +347,17 @@ function CardDiagramInner({
     });
 
     return { flowNodes: [...groupBoxes, ...archNodes], flowEdges: edges };
-  }, [snapshot, positions, selectedNodeId, highlightNodeIds, highlightEdgeIds, searchQuery, layoutDirection, colors]);
+  }, [
+    snapshot,
+    positions,
+    selectedNodeId,
+    highlightNodeIds,
+    highlightEdgeIds,
+    searchQuery,
+    layoutDirection,
+    nodeColors,
+    colors,
+  ]);
 
   return (
     <ReactFlow
@@ -356,6 +373,12 @@ function CardDiagramInner({
           onSelectNode(node.id);
           onDoubleClickNode(node.data.node);
         }
+      }}
+      onNodeContextMenu={(event, node) => {
+        if (node.type !== "arch") return;
+        event.preventDefault();
+        onSelectNode(node.id);
+        onNodeContextMenu(node.data.node, { x: event.clientX, y: event.clientY });
       }}
       onPaneClick={() => onSelectNode(null)}
       fitView
@@ -374,7 +397,9 @@ function CardDiagramInner({
         zoomable
         nodeColor={(n) => {
           if (n.type === "group-box") return colors.accentSoft;
-          return n.id === selectedNodeId ? colors.accent : colors.diagramLineDashed;
+          if (n.id === selectedNodeId) return colors.accent;
+          const custom = findNodeColor(nodeColors[n.id]);
+          return custom ? custom.stroke : colors.diagramLineDashed;
         }}
         maskColor={`color-mix(in srgb, ${colors.bgApp} 72%, transparent)`}
       />

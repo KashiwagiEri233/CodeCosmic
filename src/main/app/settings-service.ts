@@ -413,6 +413,14 @@ export class SettingsService {
     };
   }
 
+  /** Resolve a form key first, otherwise use the existing provider's local credential. */
+  getProviderApiKey(providerId: string | undefined, formKey?: string): string | undefined {
+    const explicit = formKey?.trim();
+    if (explicit) return explicit;
+    const stored = providerId ? this.settings.keys[providerId] : undefined;
+    return stored ? (this.decrypt(stored) ?? undefined) : undefined;
+  }
+
   async deleteProvider(providerId: string): Promise<DeleteProviderResult> {
     const id = providerId.trim();
     if (!id) {

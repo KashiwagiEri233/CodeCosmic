@@ -88,12 +88,15 @@ export function AgentPanel() {
   const messages = useApp((s) => s.messages);
   const agentBusy = useApp((s) => s.agentBusy);
   const composerDraft = useApp((s) => s.composerDraft);
+  const attachedSnippets = useApp((s) => s.attachedSnippets);
   const composerFocusNonce = useApp((s) => s.composerFocusNonce);
   const allFiles = useApp((s) => s.allFiles);
 
   const selectNode = useApp((s) => s.selectNode);
   const setExcludeActiveFile = useApp((s) => s.setExcludeActiveFile);
   const setComposerDraft = useApp((s) => s.setComposerDraft);
+  const removeCodeSnippet = useApp((s) => s.removeCodeSnippet);
+  const retryAgent = useApp((s) => s.retryAgent);
   const askAgent = useApp((s) => s.askAgent);
   const stopAgent = useApp((s) => s.stopAgent);
   const resetConversation = useApp((s) => s.resetConversation);
@@ -218,6 +221,24 @@ export function AgentPanel() {
               </button>
             </span>
           )}
+          {attachedSnippets.map((snippet) => (
+            <span
+              key={snippet.id}
+              className="context-chip is-snippet"
+              title={`${snippet.path}:${snippet.startLine}-${snippet.endLine}（${snippet.bufferState === "unsaved" ? "包含未保存修改" : "已保存内容"}）`}
+            >
+              <FileCode {...UI_ICON_PROPS} />
+              {basename(snippet.path)}:{snippet.startLine}-{snippet.endLine}
+              <button
+                type="button"
+                className="context-chip-remove"
+                aria-label={`移除代码片段 ${basename(snippet.path)}`}
+                onClick={() => removeCodeSnippet(snippet.id)}
+              >
+                <X {...UI_ICON_PROPS} />
+              </button>
+            </span>
+          ))}
           {activeFilePath && !excludeActiveFile && (
             <span className="context-chip is-file" title={`当前文件：${activeFilePath}`}>
               <FileCode {...UI_ICON_PROPS} /> {basename(activeFilePath)}
@@ -282,8 +303,8 @@ export function AgentPanel() {
               }
               onApplyActions={(actions) => applyGraphActions(actions, { reveal: true })}
               onOpenSettings={() => openSettings(true, "models")}
-              onRetry={(questionText) => void askAgent(questionText)}
-              previousQuestion={findPreviousUserText(messages, msg.id)}
+              onRetry={(question) => void retryAgent(question)}
+              previousQuestion={findPreviousUserMessage(messages, msg.id)}
             />
           ))
         )}
@@ -310,7 +331,11 @@ export function AgentPanel() {
           }}
         />
         <div className="agent-composer-footer">
-          <span className="agent-composer-hint">点击回答中的文件引用可直接定位源码</span>
+          <span className="agent-composer-hint">
+            {attachedSnippets.length
+              ? `已附加 ${attachedSnippets.length} 段代码 · 发送后可继续添加`
+              : "点击回答中的文件引用可直接定位源码"}
+          </span>
           {agentBusy ? (
             <button type="button" className="button is-danger-ghost is-small" onClick={() => void stopAgent()}>
               <Square {...UI_ICON_PROPS} /> 停止
@@ -331,10 +356,10 @@ export function AgentPanel() {
   );
 }
 
-function findPreviousUserText(messages: ChatMessage[], assistantId: string): string | null {
+function findPreviousUserMessage(messages: ChatMessage[], assistantId: string): ChatMessage | null {
   const idx = messages.findIndex((m) => m.id === assistantId);
   for (let i = idx - 1; i >= 0; i--) {
-    if (messages[i]?.role === "user") return messages[i]!.text;
+    if (messages[i]?.role === "user") return messages[i]!;
   }
   return null;
 }
@@ -355,8 +380,8 @@ function MessageItem({
   onOpenCitation: (path: string, startLine: number, endLine?: number) => void;
   onApplyActions: (actions: AgentGraphAction[]) => void;
   onOpenSettings: () => void;
-  onRetry: (text: string) => void;
-  previousQuestion: string | null;
+  onRetry: (message: ChatMessage) => void;
+  previousQuestion: ChatMessage | null;
 }) {
   if (message.role === "user") {
     return (
@@ -367,6 +392,13 @@ function MessageItem({
           </div>
         )}
         <div className="chat-bubble is-user">{message.text}</div>
+        {message.attachedSnippets?.map((snippet) => (
+          <div className="chat-msg-context is-snippet" key={snippet.id}>
+            <FileCode {...UI_ICON_PROPS} />
+            {snippet.path}:{snippet.startLine}-{snippet.endLine}
+            {snippet.bufferState === "unsaved" ? " · 当前编辑" : ""}
+          </div>
+        ))}
       </div>
     );
   }

@@ -147,6 +147,45 @@ describe("CodeCosmicAgentService powered by Pi", () => {
     }
   });
 
+  it("loads the built-in business-flow skill through the read-only Agent tool", async () => {
+    const { faux, runtime, dataDir, model } = await createTestRuntime();
+    const repoDir = await makeTempDir("cc-repo-skill-");
+    await cp(SAMPLE_REPO, repoDir, { recursive: true });
+    const backend = new CodeCosmicBackend({
+      dataDir,
+      modelRuntime: runtime,
+      defaultModel: model,
+      inMemorySessions: true,
+    });
+
+    try {
+      const info = await backend.workspace.openWorkspace(repoDir);
+      let observedSkill = false;
+      faux.setResponses([
+        fauxAssistantMessage([
+          fauxToolCall("use_skill", { name: "explain-business-flow" }),
+        ]),
+        (context) => {
+          const toolResult = context.messages.find((message) => message.role === "toolResult");
+          observedSkill = Boolean(
+            toolResult?.role === "toolResult" &&
+              !toolResult.isError &&
+              JSON.stringify(toolResult.content).includes("# 先讲业务流程"),
+          );
+          return fauxAssistantMessage("先说明用户入口与结果，再解释源码依据。");
+        },
+      ]);
+      const response = await backend.agent.ask({
+        workspaceId: info.workspaceId,
+        prompt: "这个代码审查问题在用户操作的哪一步发生？",
+      });
+      expect(response.usedTools).toContain("use_skill");
+      expect(observedSkill).toBe(true);
+    } finally {
+      backend.dispose();
+    }
+  });
+
   it("blocks out-of-workspace read tool calls via Pi extension hook (AT-12)", async () => {
     const { faux, runtime, dataDir, model } = await createTestRuntime();
     const repoDir = await makeTempDir("cc-repo-");
@@ -190,6 +229,57 @@ describe("CodeCosmicAgentService powered by Pi", () => {
       expect(observedToolError).toBe(true);
       expect(securityEvents.length).toBeGreaterThanOrEqual(1);
       expect(response.evidenceStatus).toBe("insufficient_evidence");
+    } finally {
+      backend.dispose();
+    }
+  });
+
+  it("forwards explicitly attached editor content and rejects paths outside the workspace", async () => {
+    const { faux, runtime, dataDir, model } = await createTestRuntime();
+    const repoDir = await makeTempDir("cc-repo-attachment-");
+    await cp(SAMPLE_REPO, repoDir, { recursive: true });
+    const backend = new CodeCosmicBackend({
+      dataDir,
+      modelRuntime: runtime,
+      defaultModel: model,
+      inMemorySessions: true,
+    });
+    try {
+      const info = await backend.workspace.openWorkspace(repoDir);
+      let observedPrompt = "";
+      faux.setResponses([
+        (context) => {
+          observedPrompt = JSON.stringify(context);
+          return fauxAssistantMessage("已根据附加的未保存选区回答。");
+        },
+      ]);
+      const snippet = {
+        id: "src/services/auth.ts:1-2",
+        path: "src/services/auth.ts",
+        content: "// current editor selection\nconst unsavedDraft = true;",
+        language: "typescript",
+        startLine: 1,
+        endLine: 2,
+        wholeFile: false,
+        bufferState: "unsaved" as const,
+      };
+      await backend.agent.ask({
+        workspaceId: info.workspaceId,
+        prompt: "解释这段代码",
+        context: { workspaceId: info.workspaceId, codeSnippets: [snippet] },
+      });
+      expect(observedPrompt).toContain("current editor selection");
+      expect(observedPrompt).toContain("src/services/auth.ts:1-2 (selection; unsaved)");
+      await expect(
+        backend.agent.ask({
+          workspaceId: info.workspaceId,
+          prompt: "读取外部内容",
+          context: {
+            workspaceId: info.workspaceId,
+            codeSnippets: [{ ...snippet, path: "../outside.ts" }],
+          },
+        }),
+      ).rejects.toThrow();
     } finally {
       backend.dispose();
     }

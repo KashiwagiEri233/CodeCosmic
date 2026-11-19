@@ -30,6 +30,11 @@ export function useGlobalShortcuts(): void {
       if (key === "l" && !e.shiftKey) return run(() => s.focusComposer());
       if (key === "j" && !e.shiftKey) return run(() => s.toggleAgent());
       if (key === "1" && !e.shiftKey) return run(() => s.setActiveTab(ARCHITECTURE_TAB));
+      if (key === "v" && e.shiftKey) {
+        const active = s.files[s.activeTab];
+        if (!active || active.language !== "markdown") return;
+        return run(() => s.cycleMarkdownView());
+      }
       if (key === "tab") {
         return run(() => {
           const idx = s.tabs.indexOf(s.activeTab);

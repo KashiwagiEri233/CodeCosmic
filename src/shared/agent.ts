@@ -8,12 +8,26 @@ export interface UnsavedBufferInfo {
   content?: string;
 }
 
+export interface AgentCodeSnippet {
+  id: string;
+  path: string;
+  content: string;
+  language: string;
+  startLine: number;
+  endLine: number;
+  /** True for the whole editor buffer, including unsaved changes. */
+  wholeFile: boolean;
+  bufferState: "saved" | "unsaved";
+}
+
 export interface AgentContextState {
   workspaceId: string;
   graphRevision?: string;
   selectedNodeId?: string | null;
   activeFilePath?: string | null;
   unsavedFiles?: Record<string, UnsavedBufferInfo>;
+  /** Explicitly attached editor content for the current question only. */
+  codeSnippets?: AgentCodeSnippet[];
 }
 
 export interface AgentCitation extends SourceLocation {

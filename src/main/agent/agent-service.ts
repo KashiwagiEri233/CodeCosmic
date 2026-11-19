@@ -13,6 +13,7 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import type {
+  AgentCodeSnippet,
   AgentContextState,
   AgentGraphAction,
   AgentPromptRequest,
@@ -22,6 +23,7 @@ import type {
 import type { PersistenceService } from "../persistence/persistence-service.ts";
 import type { SecurityLogger } from "../workspace/path-guard.ts";
 import type { WorkspaceService } from "../workspace/workspace-service.ts";
+import { assertInsideWorkspace } from "../workspace/path-guard.ts";
 import {
   detectEvidenceStatus,
   verifyCitations,
@@ -108,6 +110,50 @@ export class CodeCosmicAgentService {
     );
   }
 
+  private async validateSnippets(
+    snippets: AgentCodeSnippet[] | undefined,
+    workspaceId: string,
+  ): Promise<AgentCodeSnippet[]> {
+    if (!snippets?.length) return [];
+    if (snippets.length > 12) throw new AgentServiceError("Too many attached code snippets.");
+    const record = this.workspaceService.getWorkspaceRecord(workspaceId);
+    const seen = new Set<string>();
+    const validated: AgentCodeSnippet[] = [];
+    for (const snippet of snippets) {
+      if (
+        typeof snippet.path !== "string" ||
+        !snippet.path ||
+        snippet.path.includes("\0") ||
+        typeof snippet.content !== "string" ||
+        snippet.content.length > 300_000 ||
+        !Number.isInteger(snippet.startLine) ||
+        !Number.isInteger(snippet.endLine) ||
+        snippet.startLine < 1 ||
+        snippet.endLine < snippet.startLine
+      ) {
+        throw new AgentServiceError("Invalid attached editor content.");
+      }
+      const checked = await assertInsideWorkspace(record.realRootPath, snippet.path, {
+        logger: this.securityLogger,
+        workspaceRootReal: record.realRootPath,
+      });
+      const normalized = checked.relativePath;
+      const known = record.cachedFiles?.has(normalized);
+      if (known === false) throw new AgentServiceError("Attached file is not inside this workspace.");
+      const id = `${normalized}:${snippet.startLine}-${snippet.endLine}`;
+      if (seen.has(id)) throw new AgentServiceError("Duplicate attached editor content.");
+      seen.add(id);
+      validated.push({
+        ...snippet,
+        path: normalized,
+        language: typeof snippet.language === "string" ? snippet.language : "plaintext",
+        wholeFile: Boolean(snippet.wholeFile),
+        bufferState: snippet.bufferState === "unsaved" ? "unsaved" : "saved",
+      });
+    }
+    return validated;
+  }
+
   async ask(
     request: AgentPromptRequest,
     onEvent?: (event: AgentStreamEvent) => void,
@@ -125,6 +171,10 @@ export class CodeCosmicAgentService {
         ...this.getContext(workspaceId),
         ...request.context,
         workspaceId,
+      });
+      this.contexts.set(workspaceId, {
+        ...this.getContext(workspaceId),
+        codeSnippets: await this.validateSnippets(request.context.codeSnippets, workspaceId),
       });
     }
 
@@ -207,7 +257,15 @@ export class CodeCosmicAgentService {
     });
 
     try {
-      await entry.session.prompt(prompt);
+      try {
+        await entry.session.prompt(prompt);
+      } finally {
+        // Attachments are single-turn context. Later turns must not resend code
+        // the user did not explicitly include again.
+        if (this.contexts.has(workspaceId)) {
+          this.setContext({ ...this.getContext(workspaceId), codeSnippets: [] });
+        }
+      }
 
       const messages = entry.session.messages;
       const lastAssistant = [...messages]
