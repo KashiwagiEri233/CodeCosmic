@@ -1,4 +1,4 @@
-import { Clock, FolderOpen, Loader2 } from "lucide-react";
+import { Clock, Compass, FolderOpen, Loader2 } from "lucide-react";
 import { UI_ICON_PROPS } from "../../lib/icons";
 import { useApp } from "../../store/app";
 import { Logo } from "../common/Logo";
@@ -20,6 +20,7 @@ export function Welcome() {
   const opening = useApp((s) => s.openingWorkspace);
   const openFolderDialog = useApp((s) => s.openFolderDialog);
   const openWorkspace = useApp((s) => s.openWorkspace);
+  const openOnboarding = useApp((s) => s.openOnboarding);
 
   return (
     <div className="welcome">
@@ -34,6 +35,10 @@ export function Welcome() {
             <button type="button" className="button is-primary is-large" onClick={() => void openFolderDialog()} disabled={opening}>
               {opening ? <Loader2 {...UI_ICON_PROPS} className="spin" /> : <FolderOpen {...UI_ICON_PROPS} />}
               {opening ? "正在打开…" : "打开文件夹"}
+            </button>
+            <button type="button" className="button is-large" onClick={() => openOnboarding(true, "theme")}>
+              <Compass {...UI_ICON_PROPS} />
+              初始化向导
             </button>
             <span className="welcome-hint">
               <kbd>Ctrl</kbd> + <kbd>O</kbd>

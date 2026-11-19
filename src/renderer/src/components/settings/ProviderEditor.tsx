@@ -22,40 +22,7 @@ import { api } from "../../lib/api";
 import { toFriendlyError } from "../../lib/errors";
 import { UI_ICON_PROPS } from "../../lib/icons";
 import { useApp } from "../../store/app";
-
-const API_LABELS: Record<CustomProviderApi, string> = {
-  "openai-completions": "OpenAI 兼容（Chat Completions）",
-  "openai-responses": "OpenAI Responses",
-  "anthropic-messages": "Anthropic 兼容（Messages）",
-  "google-generative-ai": "Google Gemini",
-};
-
-function parseModelDraft(raw: string): CustomModelSpec[] {
-  const tokens = raw
-    .split(/[\n,，\s]+/)
-    .map((t) => t.trim())
-    .filter(Boolean);
-  const seen = new Set<string>();
-  const out: CustomModelSpec[] = [];
-  for (const id of tokens) {
-    if (seen.has(id)) continue;
-    seen.add(id);
-    out.push({ id });
-  }
-  return out;
-}
-
-function mergeSpecs(existing: CustomModelSpec[], incoming: CustomModelSpec[]): CustomModelSpec[] {
-  const seen = new Set(existing.map((m) => m.id));
-  const next = [...existing];
-  for (const item of incoming) {
-    if (!seen.has(item.id)) {
-      seen.add(item.id);
-      next.push(item);
-    }
-  }
-  return next;
-}
+import { API_LABELS, inferProviderApi, mergeSpecs, parseModelDraft } from "./providerUtils";
 
 export interface ProviderEditorProps {
   mode: "add" | "edit";
@@ -193,7 +160,7 @@ export function ProviderEditor({
       const discovered = await api.fetchProviderModels({
         ...(editingId ? { id: editingId } : {}),
         baseUrl: endpoint,
-        api: isCustom ? apiProtocol : editingProvider?.api ?? "openai-completions",
+        api: isCustom ? apiProtocol : inferProviderApi(editingProvider),
         ...(clearKey ? {} : apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       });
       if (requestId !== fetchRequestSeq.current) return;

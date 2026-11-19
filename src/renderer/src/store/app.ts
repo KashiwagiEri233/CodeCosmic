@@ -11,6 +11,7 @@ import { hasStoredTheme, setTheme } from "../lib/theme";
 export const ARCHITECTURE_TAB = "architecture";
 
 export type SidebarView = "explorer" | "search";
+export type OnboardingStep = "theme" | "model" | "ready";
 
 
 export type MarkdownViewMode = "source" | "split" | "preview";
@@ -185,6 +186,9 @@ export interface AppState extends Layout {
   settings: AppSettings | null;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
+  onboardingOpen: boolean;
+  onboardingStep: OnboardingStep;
+  onboardingAutoOpened: boolean;
   toasts: Toast[];
   confirmRequest: ConfirmRequest | null;
   searchFocusNonce: number;
@@ -238,6 +242,9 @@ export interface AppState extends Layout {
   setLayoutDirection: (dir: "LR" | "TB") => void;
   openSettings: (open?: boolean, tab?: SettingsTab) => void;
   setSettingsTab: (tab: SettingsTab) => void;
+  openOnboarding: (open?: boolean, step?: OnboardingStep) => void;
+  setOnboardingStep: (step: OnboardingStep) => void;
+  completeOnboarding: () => Promise<void>;
   loadSettings: () => Promise<void>;
   setSettings: (settings: AppSettings) => void;
   pushToast: (toast: Omit<Toast, "id">) => void;
@@ -327,6 +334,9 @@ export const useApp = create<AppState>((set, get) => {
     settings: null,
     settingsOpen: false,
     settingsTab: "general",
+    onboardingOpen: false,
+    onboardingStep: "theme",
+    onboardingAutoOpened: false,
     toasts: [],
     confirmRequest: null,
     searchFocusNonce: 0,
@@ -346,7 +356,22 @@ export const useApp = create<AppState>((set, get) => {
     async loadSettings() {
       try {
         const settings = await api.getSettings();
-        set({ settings });
+        set((s) => {
+          const shouldAutoOpen =
+            settings.onboardingCompleted === false &&
+            !s.onboardingAutoOpened &&
+            !s.settingsOpen;
+          return {
+            settings,
+            ...(shouldAutoOpen
+              ? {
+                  onboardingOpen: true,
+                  onboardingStep: "theme" as OnboardingStep,
+                  onboardingAutoOpened: true,
+                }
+              : {}),
+          };
+        });
         if (settings.theme && !hasStoredTheme()) {
           setTheme(settings.theme);
         }
@@ -1026,11 +1051,38 @@ export const useApp = create<AppState>((set, get) => {
       set((s) => ({
         settingsOpen: open,
         settingsTab: tab ?? s.settingsTab,
+        ...(open ? { onboardingOpen: false } : {}),
       }));
     },
 
     setSettingsTab(tab) {
       set({ settingsTab: tab });
+    },
+
+    openOnboarding(open = true, step) {
+      set((s) => ({
+        onboardingOpen: open,
+        onboardingStep: step ?? (open ? "theme" : s.onboardingStep),
+        ...(open ? { settingsOpen: false } : {}),
+      }));
+    },
+
+    setOnboardingStep(step) {
+      set({ onboardingStep: step });
+    },
+
+    async completeOnboarding() {
+      set((s) => ({
+        onboardingOpen: false,
+        onboardingAutoOpened: true,
+        settings: s.settings ? { ...s.settings, onboardingCompleted: true } : s.settings,
+      }));
+      try {
+        const updated = await api.completeOnboarding(true);
+        set({ settings: updated });
+      } catch {
+        /* ignore persistence failure if host bridge is unavailable */
+      }
     },
 
     pushToast(toast) {

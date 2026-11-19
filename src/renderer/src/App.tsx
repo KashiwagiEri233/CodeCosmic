@@ -7,6 +7,7 @@ import { StatusBar } from "./components/layout/StatusBar";
 import { TitleBar } from "./components/layout/TitleBar";
 import { Toasts } from "./components/layout/Toasts";
 import { EditorArea, preloadCodeEditor } from "./components/editor/EditorArea";
+import { OnboardingWizard } from "./components/onboarding/OnboardingWizard";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
 import { Welcome } from "./components/welcome/Welcome";
@@ -84,6 +85,7 @@ export function App() {
         )}
       </div>
       <StatusBar />
+      <OnboardingWizard />
       <SettingsDialog />
       <ConfirmDialog />
       <Toasts />

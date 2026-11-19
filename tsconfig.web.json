@@ -23,6 +23,8 @@
     "src/renderer/src/**/*.ts",
     "src/renderer/src/**/*.tsx",
     "src/shared/**/*.ts",
+    "promo/src/**/*.ts",
+    "promo/src/**/*.tsx",
     "tests/frontend-store-and-ui.test.ts",
     "tests/markdown-and-node-colors.test.ts",
     "tests/monaco-localization.test.ts"

@@ -80,6 +80,7 @@ export function TitleBar() {
           },
           { label: "关闭项目", disabled: !st.workspace, run: () => void st.closeWorkspace() },
           { separator: true },
+          { label: "初始化向导…", run: () => st.openOnboarding(true, "theme") },
           { label: "设置…", shortcut: "Ctrl+,", run: () => st.openSettings(true) },
         ];
       },

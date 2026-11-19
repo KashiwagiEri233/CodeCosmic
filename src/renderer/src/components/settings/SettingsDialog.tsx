@@ -1,6 +1,6 @@
 import type { ModelCatalog, PlatformInfo, ProviderOption, SettingsTab } from "@shared/app";
 import {
-  Check,
+  Compass,
   Database,
   FileText,
   Keyboard,
@@ -12,11 +12,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { toFriendlyError } from "../../lib/errors";
 import { UI_ICON_PROPS } from "../../lib/icons";
-import { setTheme, THEME_OPTIONS, useThemeId } from "../../lib/theme";
+import { setTheme, useThemeId } from "../../lib/theme";
 import { useApp } from "../../store/app";
+import { ThemePicker } from "../common/ThemePicker";
 import { ProviderEditor } from "./ProviderEditor";
-
-const FEATURED_BUILTIN_ORDER = ["deepseek", "openai", "anthropic", "google"] as const;
+import { FEATURED_BUILTIN_ORDER } from "./providerUtils";
 
 const NAV_ITEMS: ReadonlyArray<{ id: SettingsTab; label: string; icon: typeof Database }> = [
   { id: "general", label: "通用设置", icon: SlidersHorizontal },
@@ -47,6 +47,7 @@ export function SettingsDialog() {
   const settingsTab = useApp((s) => s.settingsTab);
   const settings = useApp((s) => s.settings);
   const openSettings = useApp((s) => s.openSettings);
+  const openOnboarding = useApp((s) => s.openOnboarding);
   const setSettingsTab = useApp((s) => s.setSettingsTab);
   const setSettings = useApp((s) => s.setSettings);
   const pushToast = useApp((s) => s.pushToast);
@@ -305,44 +306,18 @@ export function SettingsDialog() {
                     <p className="settings-section-desc">调整界面配色方案与项目架构梳理偏好。</p>
                   </div>
 
-                  <div className="field" role="radiogroup" aria-labelledby="settings-theme-label">
+                  <div className="field">
                     <div className="field-label-row">
                       <span id="settings-theme-label" className="field-label">
                         界面配色
                       </span>
                       <span className="field-hint">选择后立即生效</span>
                     </div>
-                    <div className="theme-grid">
-                      {THEME_OPTIONS.map((option) => (
-                        <button
-                          key={option.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={themeId === option.id}
-                          data-theme={option.id}
-                          className={`theme-card${themeId === option.id ? " is-selected" : ""}`}
-                          onClick={() => setTheme(option.id)}
-                        >
-                          <span className="theme-preview" aria-hidden="true">
-                            <span className="theme-preview-side">
-                              <i />
-                              <i />
-                              <i />
-                            </span>
-                            <span className="theme-preview-main">
-                              <i />
-                              <i />
-                              <i />
-                            </span>
-                          </span>
-                          <span className="theme-card-name">
-                            {option.label}
-                            {themeId === option.id ? <Check {...UI_ICON_PROPS} /> : null}
-                          </span>
-                          <span className="theme-card-desc">{option.description}</span>
-                        </button>
-                      ))}
-                    </div>
+                    <ThemePicker
+                      selected={themeId}
+                      onSelect={setTheme}
+                      labelledBy="settings-theme-label"
+                    />
                   </div>
 
                   <label className="checkbox-field">
@@ -381,6 +356,23 @@ export function SettingsDialog() {
                       </div>
                     </div>
                   </label>
+
+                  <div className="settings-action-row">
+                    <div>
+                      <div className="checkbox-title">初始化向导</div>
+                      <div className="checkbox-desc">
+                        重新打开引导界面，一步步选择界面配色并连接 AI 模型。
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() => openOnboarding(true, "theme")}
+                    >
+                      <Compass {...UI_ICON_PROPS} />
+                      重新运行向导
+                    </button>
+                  </div>
                 </div>
               )}
 

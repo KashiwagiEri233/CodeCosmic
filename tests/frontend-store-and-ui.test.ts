@@ -311,6 +311,91 @@ describe("CodeCosmic Frontend Store, Graph Layout & User-Facing Copy", () => {
     }
   });
 
+  it("auto-opens the onboarding wizard on first launch and persists completion cleanly", async () => {
+    const originalInvoke = (globalThis as any).window.codecosmic.invoke;
+    let completedOnHost = false;
+    let completeCalls = 0;
+
+    (globalThis as any).window.codecosmic.invoke = async (channel: string, payload?: unknown) => {
+      if (channel === APP_CHANNELS.GET_SETTINGS) {
+        return {
+          ok: true,
+          data: {
+            provider: null,
+            modelId: null,
+            hasApiKey: false,
+            smartArchitecture: true,
+            theme: DEFAULT_THEME_ID,
+            onboardingCompleted: completedOnHost,
+          },
+        };
+      }
+      if (channel === APP_CHANNELS.COMPLETE_ONBOARDING) {
+        completeCalls++;
+        completedOnHost = Boolean((payload as { completed?: boolean } | undefined)?.completed ?? true);
+        return {
+          ok: true,
+          data: {
+            provider: null,
+            modelId: null,
+            hasApiKey: false,
+            smartArchitecture: true,
+            theme: DEFAULT_THEME_ID,
+            onboardingCompleted: completedOnHost,
+          },
+        };
+      }
+      return originalInvoke(channel, payload);
+    };
+
+    try {
+      useApp.setState({
+        onboardingOpen: false,
+        onboardingStep: "theme",
+        onboardingAutoOpened: false,
+        settingsOpen: false,
+      });
+
+      await useApp.getState().loadSettings();
+      expect(useApp.getState().onboardingOpen).toBe(true);
+      expect(useApp.getState().onboardingStep).toBe("theme");
+      expect(useApp.getState().onboardingAutoOpened).toBe(true);
+
+      useApp.getState().setOnboardingStep("model");
+      expect(useApp.getState().onboardingStep).toBe("model");
+
+      await useApp.getState().completeOnboarding();
+      expect(completeCalls).toBe(1);
+      expect(completedOnHost).toBe(true);
+      expect(useApp.getState().onboardingOpen).toBe(false);
+      expect(useApp.getState().settings?.onboardingCompleted).toBe(true);
+
+      // Opening from Settings closes SettingsDialog and jumps to the requested step
+      useApp.getState().openSettings(true, "general");
+      expect(useApp.getState().settingsOpen).toBe(true);
+      useApp.getState().openOnboarding(true, "ready");
+      expect(useApp.getState().settingsOpen).toBe(false);
+      expect(useApp.getState().onboardingOpen).toBe(true);
+      expect(useApp.getState().onboardingStep).toBe("ready");
+
+      // Subsequent reload when completed must not auto-open onboarding
+      useApp.setState({
+        onboardingOpen: false,
+        onboardingAutoOpened: false,
+      });
+      await useApp.getState().loadSettings();
+      expect(useApp.getState().onboardingOpen).toBe(false);
+    } finally {
+      (globalThis as any).window.codecosmic.invoke = originalInvoke;
+      useApp.setState({
+        onboardingOpen: false,
+        onboardingStep: "theme",
+        onboardingAutoOpened: false,
+        settingsOpen: false,
+      });
+    }
+  });
+
   it("reuses saved architecture on reopen (even when stale) without auto-reanalyzing, saves to project, and preserves snapshot on failed refresh", async () => {
     const tempRepo = await mkdtemp(path.join(os.tmpdir(), "codecosmic-fe-repo-"));
     await cp(path.resolve(process.cwd(), "sample-repos/ecommerce-mini"), tempRepo, {

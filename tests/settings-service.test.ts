@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
@@ -163,5 +163,70 @@ describe("SettingsService multi-provider management", () => {
         models: [],
       }),
     ).rejects.toThrow();
+  });
+
+  it("tracks onboarding completion, migrates legacy settings safely, and exposes built-in API protocols", async () => {
+    // 1. Fresh install starts with onboardingCompleted = false
+    const freshDir = await makeTempDir();
+    const freshRuntime = await createRuntime(freshDir);
+    const freshService = new SettingsService(freshDir, freshRuntime);
+    await freshService.load();
+    expect(freshService.get().onboardingCompleted).toBe(false);
+
+    const catalog = freshService.listModels();
+    expect(catalog.providers.find((p) => p.id === "anthropic")?.api).toBe("anthropic-messages");
+    expect(catalog.providers.find((p) => p.id === "google")?.api).toBe("google-generative-ai");
+
+    // 2. Completing onboarding persists across reload and survives subsequent save() calls
+    const completed = await freshService.setOnboardingCompleted(true);
+    expect(completed.onboardingCompleted).toBe(true);
+
+    const afterSave = await freshService.save({
+      provider: null,
+      modelId: null,
+      smartArchitecture: true,
+    });
+    expect(afterSave.onboardingCompleted).toBe(true);
+
+    const reloadedService = new SettingsService(freshDir, await createRuntime(freshDir));
+    await reloadedService.load();
+    expect(reloadedService.get().onboardingCompleted).toBe(true);
+
+    // 3. Legacy settings.json with an existing provider/key infers onboardingCompleted = true
+    const legacyConfiguredDir = await makeTempDir();
+    await writeFile(
+      path.join(legacyConfiguredDir, "settings.json"),
+      JSON.stringify({
+        provider: "deepseek",
+        modelId: "deepseek-chat",
+        smartArchitecture: true,
+        keys: { deepseek: `raw:${Buffer.from("sk-legacy").toString("base64")}` },
+        providers: {},
+      }),
+      "utf8",
+    );
+    const legacyConfigured = new SettingsService(
+      legacyConfiguredDir,
+      await createRuntime(legacyConfiguredDir),
+    );
+    await legacyConfigured.load();
+    expect(legacyConfigured.get().onboardingCompleted).toBe(true);
+
+    // 4. Legacy settings.json without any model configuration still guides the user
+    const legacyEmptyDir = await makeTempDir();
+    await writeFile(
+      path.join(legacyEmptyDir, "settings.json"),
+      JSON.stringify({
+        provider: null,
+        modelId: null,
+        smartArchitecture: true,
+        keys: {},
+        providers: {},
+      }),
+      "utf8",
+    );
+    const legacyEmpty = new SettingsService(legacyEmptyDir, await createRuntime(legacyEmptyDir));
+    await legacyEmpty.load();
+    expect(legacyEmpty.get().onboardingCompleted).toBe(false);
   });
 });

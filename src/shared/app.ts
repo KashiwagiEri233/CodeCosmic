@@ -15,6 +15,7 @@ export const APP_CHANNELS = {
   REVEAL_IN_FOLDER: "app:revealInFolder",
   GET_PLATFORM: "app:getPlatform",
   SET_THEME: "app:setTheme",
+  COMPLETE_ONBOARDING: "app:completeOnboarding",
 } as const;
 
 export type SettingsTab = "general" | "models" | "about";
@@ -156,6 +157,8 @@ export interface AppSettings {
   autoSaveArchitectureToProject?: boolean;
   /** Last active UI theme so window chrome matches on startup before renderer loads. */
   theme?: ThemeId;
+  /** Whether the first-run onboarding wizard has been completed or dismissed. */
+  onboardingCompleted?: boolean;
 }
 
 export interface SaveSettingsRequest {
@@ -165,6 +168,12 @@ export interface SaveSettingsRequest {
   apiKey?: string;
   smartArchitecture: boolean;
   autoSaveArchitectureToProject?: boolean;
+  /** `undefined` preserves the stored onboarding completion state. */
+  onboardingCompleted?: boolean;
+}
+
+export interface CompleteOnboardingRequest {
+  completed?: boolean;
 }
 
 export interface IpcErrorPayload {

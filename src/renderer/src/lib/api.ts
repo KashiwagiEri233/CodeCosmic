@@ -75,6 +75,8 @@ export const api = {
   deleteProvider: (id: string) => call<DeleteProviderResult>(APP_CHANNELS.DELETE_PROVIDER, { id }),
   openConfigFile: () => call<boolean>(APP_CHANNELS.OPEN_CONFIG_FILE),
   setTheme: (theme: ThemeId) => call<ThemeId>(APP_CHANNELS.SET_THEME, { theme }),
+  completeOnboarding: (completed = true) =>
+    call<AppSettings>(APP_CHANNELS.COMPLETE_ONBOARDING, { completed }),
   listModels: () => call<ModelCatalog>(APP_CHANNELS.LIST_MODELS),
   fetchProviderModels: (req: FetchProviderModelsRequest) =>
     call<CustomModelSpec[]>(APP_CHANNELS.FETCH_PROVIDER_MODELS, req),

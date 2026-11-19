@@ -34,5 +34,6 @@ ref/
 
 package.json
 
-
+promo/
 .codecosmic/
+vite.promo.config.ts

@@ -11,6 +11,7 @@ import {
 } from "electron";
 import {
   APP_CHANNELS,
+  type CompleteOnboardingRequest,
   type DeleteProviderRequest,
   type FetchProviderModelsRequest,
   type IpcEnvelope,
@@ -240,6 +241,9 @@ async function bootstrap(): Promise<void> {
     applyWindowTheme(mainWindow, theme);
     return theme;
   });
+  handleSafe(APP_CHANNELS.COMPLETE_ONBOARDING, (_e, req: CompleteOnboardingRequest) =>
+    settings.setOnboardingCompleted(req?.completed ?? true),
+  );
   handleSafe(APP_CHANNELS.LIST_MODELS, () => settings.listModels());
   handleSafe(APP_CHANNELS.FETCH_PROVIDER_MODELS, async (_e, req: FetchProviderModelsRequest) => {
     if (!req || typeof req.baseUrl !== "string" || !isCustomProviderApi(req.api)) {

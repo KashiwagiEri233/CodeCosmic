@@ -38,6 +38,7 @@ interface StoredSettings {
   smartArchitecture: boolean;
   autoSaveArchitectureToProject: boolean;
   theme: ThemeId;
+  onboardingCompleted: boolean;
   /** provider id -> encrypted (base64) or plain-prefixed API key */
   keys: Record<string, string>;
   /** provider id -> custom provider definition or built-in override */
@@ -50,6 +51,7 @@ const DEFAULT_SETTINGS: StoredSettings = {
   smartArchitecture: true,
   autoSaveArchitectureToProject: false,
   theme: DEFAULT_THEME_ID,
+  onboardingCompleted: false,
   keys: {},
   providers: {},
 };
@@ -214,12 +216,23 @@ export class SettingsService {
     if (existsSync(this.filePath)) {
       try {
         const raw = JSON.parse(await readFile(this.filePath, "utf8"));
+        const keys = raw?.keys && typeof raw.keys === "object" ? { ...raw.keys } : {};
+        const providers = normalizeStoredProviders(raw?.providers);
+        const hasExistingModelSetup =
+          Boolean(raw?.provider) ||
+          Object.keys(keys).length > 0 ||
+          Object.keys(providers).length > 0;
+        const onboardingCompleted =
+          typeof raw?.onboardingCompleted === "boolean"
+            ? raw.onboardingCompleted
+            : hasExistingModelSetup;
         this.settings = {
           ...DEFAULT_SETTINGS,
           ...raw,
           theme: isThemeId(raw?.theme) ? raw.theme : DEFAULT_THEME_ID,
-          keys: raw?.keys && typeof raw.keys === "object" ? { ...raw.keys } : {},
-          providers: normalizeStoredProviders(raw?.providers),
+          onboardingCompleted,
+          keys,
+          providers,
         };
       } catch {
         this.settings = { ...DEFAULT_SETTINGS, keys: {}, providers: {} };
@@ -241,7 +254,14 @@ export class SettingsService {
   }
 
   get(): AppSettings {
-    const { provider, modelId, smartArchitecture, autoSaveArchitectureToProject, keys } = this.settings;
+    const {
+      provider,
+      modelId,
+      smartArchitecture,
+      autoSaveArchitectureToProject,
+      onboardingCompleted,
+      keys,
+    } = this.settings;
     return {
       provider,
       modelId,
@@ -249,6 +269,7 @@ export class SettingsService {
       autoSaveArchitectureToProject: Boolean(autoSaveArchitectureToProject),
       hasApiKey: provider ? Boolean(keys[provider]) : false,
       theme: this.getTheme(),
+      onboardingCompleted: Boolean(onboardingCompleted),
     };
   }
 
@@ -265,6 +286,16 @@ export class SettingsService {
     return theme;
   }
 
+  async setOnboardingCompleted(completed = true): Promise<AppSettings> {
+    const next = Boolean(completed);
+    if (this.settings.onboardingCompleted === next) {
+      return this.get();
+    }
+    this.settings.onboardingCompleted = next;
+    await this.persist();
+    return this.get();
+  }
+
   async ensurePersistedFile(): Promise<string> {
     if (!existsSync(this.filePath)) {
       await this.persist();
@@ -278,6 +309,9 @@ export class SettingsService {
     this.settings.smartArchitecture = Boolean(request.smartArchitecture);
     if (request.autoSaveArchitectureToProject !== undefined) {
       this.settings.autoSaveArchitectureToProject = Boolean(request.autoSaveArchitectureToProject);
+    }
+    if (request.onboardingCompleted !== undefined) {
+      this.settings.onboardingCompleted = Boolean(request.onboardingCompleted);
     }
 
     const provider = this.settings.provider;
@@ -462,6 +496,10 @@ export class SettingsService {
           : undefined;
       const defaultBaseUrl = this.builtinBaseUrls.get(provider.id);
       const baseUrl = stored?.baseUrl ?? provider.baseUrl ?? defaultBaseUrl;
+      const models = safeCall(() => this.runtime.getModels(provider.id), []);
+      const inferredApi =
+        stored?.api ??
+        (isCustomProviderApi(models[0]?.api) ? models[0]!.api : undefined);
 
       catalog.providers.push({
         id: provider.id,
@@ -473,11 +511,10 @@ export class SettingsService {
         ...(authSource ? { authSource } : {}),
         ...(baseUrl ? { baseUrl } : {}),
         ...(defaultBaseUrl ? { defaultBaseUrl } : {}),
-        ...(stored?.api ? { api: stored.api } : {}),
+        ...(inferredApi ? { api: inferredApi } : {}),
         ...(stored?.models?.length ? { customModels: stored.models } : {}),
       });
 
-      const models = safeCall(() => this.runtime.getModels(provider.id), []);
       for (const model of models) {
         catalog.models.push({
           provider: provider.id,
