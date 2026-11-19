@@ -5,13 +5,14 @@ import {
   Columns2,
   Eye,
   Loader2,
+  MessageSquarePlus,
   Network,
   Save,
   type LucideIcon,
 } from "lucide-react";
 import type { editor } from "monaco-editor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { setActiveEditor } from "../../lib/editorRegistry";
+import { getEditorSelection, setActiveEditor } from "../../lib/editorRegistry";
 import { FileIcon } from "../../lib/fileIcons";
 import { UI_ICON_PROPS } from "../../lib/icons";
 import { monaco } from "../../lib/monaco";
@@ -54,6 +55,9 @@ export default function CodeEditor() {
   const openFile = useApp((s) => s.openFile);
   const markdownView = useApp((s) => s.markdownView);
   const setMarkdownView = useApp((s) => s.setMarkdownView);
+  const attachCodeSnippet = useApp((s) => s.attachCodeSnippet);
+  const focusComposer = useApp((s) => s.focusComposer);
+  const pushToast = useApp((s) => s.pushToast);
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
@@ -250,6 +254,33 @@ export default function CodeEditor() {
   const showSource = !isMarkdown || markdownView !== "preview";
   const previewReady = !file.loading && !file.error;
 
+  const handleAttachToAgent = () => {
+    const selection = showSource ? getEditorSelection() : null;
+    const lineCount = file.content.split("\n").length;
+    const startLine = selection?.startLine ?? 1;
+    const endLine = selection?.endLine ?? lineCount;
+    const content = selection?.content ?? file.content;
+    if (!content.trim()) {
+      pushToast({ kind: "warning", title: "没有可添加的文件内容" });
+      return;
+    }
+    attachCodeSnippet({
+      id: `${file.path}:${startLine}-${endLine}`,
+      path: file.path,
+      content,
+      language: file.language,
+      startLine,
+      endLine,
+      wholeFile: !selection,
+      bufferState: dirty ? "unsaved" : "saved",
+    });
+    focusComposer();
+    pushToast({
+      kind: "success",
+      title: selection ? "已添加选中代码到 AI 对话" : "已添加当前文件到 AI 对话",
+    });
+  };
+
   return (
     <div className="code-editor">
       <div className="breadcrumbs">
@@ -263,6 +294,16 @@ export default function CodeEditor() {
           ))}
         </div>
         <div className="breadcrumb-actions">
+          {!file.loading && !file.error && (
+            <button
+              type="button"
+              className="chip-button"
+              onClick={handleAttachToAgent}
+              title="选中代码时添加选区，否则添加整个文件（包含尚未保存的修改）"
+            >
+              <MessageSquarePlus {...UI_ICON_PROPS} /> 添加到 AI
+            </button>
+          )}
           {isMarkdown && (
             <div className="md-view-switch" role="group" aria-label="文档显示方式">
               {MARKDOWN_VIEW_CHOICES.map((option) => {

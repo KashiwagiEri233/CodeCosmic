@@ -21,6 +21,7 @@
     "src/renderer",
     "out",
     "tests/frontend-store-and-ui.test.ts",
-    "tests/markdown-and-node-colors.test.ts"
+    "tests/markdown-and-node-colors.test.ts",
+    "tests/monaco-localization.test.ts"
   ]
 }

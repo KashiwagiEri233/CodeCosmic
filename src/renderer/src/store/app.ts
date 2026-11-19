@@ -1,4 +1,4 @@
-import type { AgentCitation, AgentGraphAction, AgentResponse, AgentStreamEvent } from "@shared/agent";
+import type { AgentCitation, AgentCodeSnippet, AgentGraphAction, AgentResponse, AgentStreamEvent } from "@shared/agent";
 import type { AppSettings, SettingsTab } from "@shared/app";
 import type { AnalysisProgressEvent, AnalysisStage, ArchitectureSnapshot } from "@shared/graph";
 import type { FileTreeNode, GitStatusInfo, RecentWorkspaceEntry, WorkspaceInfo } from "@shared/workspace";
@@ -86,6 +86,7 @@ export interface ChatMessage {
   evidenceStatus?: AgentResponse["evidenceStatus"];
   error?: FriendlyError;
   contextLabel?: string;
+  attachedSnippets?: AgentCodeSnippet[];
 }
 
 export interface Toast {
@@ -177,6 +178,7 @@ export interface AppState extends Layout {
   excludeActiveFile: boolean;
   composerFocusNonce: number;
   composerDraft: string;
+  attachedSnippets: AgentCodeSnippet[];
 
   // ui
   sidebarView: SidebarView;
@@ -218,10 +220,13 @@ export interface AppState extends Layout {
   focusNode: (nodeId: string) => void;
 
   askAgent: (prompt: string) => Promise<void>;
+  retryAgent: (message: ChatMessage) => Promise<void>;
   stopAgent: () => Promise<void>;
   resetConversation: () => Promise<void>;
   handleAgentEvent: (event: AgentStreamEvent) => void;
   setExcludeActiveFile: (value: boolean) => void;
+  attachCodeSnippet: (snippet: AgentCodeSnippet) => void;
+  removeCodeSnippet: (id: string) => void;
   focusComposer: (draft?: string) => void;
   setComposerDraft: (draft: string) => void;
 
@@ -316,6 +321,7 @@ export const useApp = create<AppState>((set, get) => {
     excludeActiveFile: false,
     composerFocusNonce: 0,
     composerDraft: "",
+    attachedSnippets: [],
 
     sidebarView: "explorer",
     settings: null,
@@ -401,6 +407,7 @@ export const useApp = create<AppState>((set, get) => {
           messages: [],
           agentBusy: false,
           excludeActiveFile: false,
+          attachedSnippets: [],
           sidebarView: "explorer",
           sidebarOpen: true,
         });
@@ -486,6 +493,7 @@ export const useApp = create<AppState>((set, get) => {
         highlight: { nodeIds: [], edgeIds: [], nonce: 0 },
         messages: [],
         agentBusy: false,
+        attachedSnippets: [],
         cursor: null,
       });
       void get().refreshRecent();
@@ -866,80 +874,12 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     async askAgent(prompt) {
-      const ws = get().workspace;
-      const text = prompt.trim();
-      if (!ws || !text || get().agentBusy) return;
-      const { selectedNodeId, snapshot, activeTab, files, excludeActiveFile, settings } = get();
-      const node = snapshot?.nodes.find((n) => n.id === selectedNodeId);
-      const activeFile = activeTab !== ARCHITECTURE_TAB && !excludeActiveFile ? activeTab : null;
+      const state = get();
+      await sendAgentQuestion(prompt, state.attachedSnippets);
+    },
 
-      const userMsg: ChatMessage = {
-        id: nextId("u"),
-        role: "user",
-        text,
-        createdAt: Date.now(),
-        status: "done",
-        steps: [],
-        citations: [],
-        actions: [],
-        contextLabel: node ? node.label : activeFile ? basename(activeFile) : undefined,
-      };
-      const assistantId = nextId("a");
-      const assistantMsg: ChatMessage = {
-        id: assistantId,
-        role: "assistant",
-        text: "",
-        createdAt: Date.now(),
-        status: "streaming",
-        thinking: true,
-        steps: [],
-        citations: [],
-        actions: [],
-      };
-      activeAssistantId = assistantId;
-      set((s) => ({ messages: [...s.messages, userMsg, assistantMsg], agentBusy: true, composerDraft: "" }));
-
-      const unsavedFiles: Record<string, { path: string; lineCount: number; dirty: boolean }> = {};
-      for (const file of Object.values(files)) {
-        if (isDirty(file)) {
-          unsavedFiles[file.path] = {
-            path: file.path,
-            lineCount: file.content.split("\n").length,
-            dirty: true,
-          };
-        }
-      }
-
-      try {
-        const response = await api.ask({
-          workspaceId: ws.workspaceId,
-          prompt: text,
-          context: {
-            workspaceId: ws.workspaceId,
-            graphRevision: snapshot?.revision,
-            selectedNodeId: selectedNodeId ?? null,
-            activeFilePath: activeFile,
-            unsavedFiles,
-          },
-          ...(settings?.provider && settings.modelId
-            ? { provider: settings.provider, modelId: settings.modelId }
-            : {}),
-        });
-        if (activeAssistantId !== assistantId) return;
-        finalizeAssistant(assistantId, response);
-      } catch (error) {
-        if (activeAssistantId !== assistantId) return;
-        const fe = toFriendlyError(error, "回答过程中出现问题，请稍后重试。");
-        updateMessage(assistantId, (m) => ({
-          ...m,
-          thinking: false,
-          status: fe.code === "AGENT_ABORTED" ? "stopped" : "error",
-          error: fe.code === "AGENT_ABORTED" ? undefined : fe,
-          steps: m.steps.map((st) => (st.status === "running" ? { ...st, status: "done" } : st)),
-        }));
-        activeAssistantId = null;
-        set({ agentBusy: false });
-      }
+    async retryAgent(message) {
+      await sendAgentQuestion(message.text, message.attachedSnippets ?? []);
     },
 
     async stopAgent() {
@@ -1017,6 +957,21 @@ export const useApp = create<AppState>((set, get) => {
 
     setExcludeActiveFile(value) {
       set({ excludeActiveFile: value });
+    },
+
+    attachCodeSnippet(snippet) {
+      set((s) => ({
+        agentOpen: true,
+        attachedSnippets: [
+          ...s.attachedSnippets.filter((item) => item.id !== snippet.id),
+          snippet,
+        ].slice(-12),
+      }));
+      persistLayout();
+    },
+
+    removeCodeSnippet(id) {
+      set((s) => ({ attachedSnippets: s.attachedSnippets.filter((snippet) => snippet.id !== id) }));
     },
 
     focusComposer(draft) {
@@ -1110,6 +1065,91 @@ export const useApp = create<AppState>((set, get) => {
       persistLayout();
     },
   };
+
+  async function sendAgentQuestion(prompt: string, attachedSnippets: AgentCodeSnippet[]) {
+    const ws = get().workspace;
+    const text = prompt.trim();
+    if (!ws || !text || get().agentBusy) return;
+    const { selectedNodeId, snapshot, activeTab, files, excludeActiveFile, settings } = get();
+    const node = snapshot?.nodes.find((n) => n.id === selectedNodeId);
+    const activeFile = activeTab !== ARCHITECTURE_TAB && !excludeActiveFile ? activeTab : null;
+    const snippets = attachedSnippets.map((snippet) => ({ ...snippet }));
+
+    const userMsg: ChatMessage = {
+      id: nextId("u"),
+      role: "user",
+      text,
+      createdAt: Date.now(),
+      status: "done",
+      steps: [],
+      citations: [],
+      actions: [],
+      contextLabel: node ? node.label : activeFile ? basename(activeFile) : undefined,
+      attachedSnippets: snippets,
+    };
+    const assistantId = nextId("a");
+    const assistantMsg: ChatMessage = {
+      id: assistantId,
+      role: "assistant",
+      text: "",
+      createdAt: Date.now(),
+      status: "streaming",
+      thinking: true,
+      steps: [],
+      citations: [],
+      actions: [],
+    };
+    activeAssistantId = assistantId;
+    set((s) => ({
+      messages: [...s.messages, userMsg, assistantMsg],
+      agentBusy: true,
+      composerDraft: "",
+      attachedSnippets: [],
+    }));
+
+    const unsavedFiles: Record<string, { path: string; lineCount: number; dirty: boolean }> = {};
+    for (const file of Object.values(files)) {
+      if (isDirty(file)) {
+        unsavedFiles[file.path] = {
+          path: file.path,
+          lineCount: file.content.split("\n").length,
+          dirty: true,
+        };
+      }
+    }
+
+    try {
+      const response = await api.ask({
+        workspaceId: ws.workspaceId,
+        prompt: text,
+        context: {
+          workspaceId: ws.workspaceId,
+          graphRevision: snapshot?.revision,
+          selectedNodeId: selectedNodeId ?? null,
+          activeFilePath: activeFile,
+          unsavedFiles,
+          codeSnippets: snippets,
+        },
+        ...(settings?.provider && settings.modelId
+          ? { provider: settings.provider, modelId: settings.modelId }
+          : {}),
+      });
+      if (activeAssistantId !== assistantId) return;
+      finalizeAssistant(assistantId, response);
+    } catch (error) {
+      if (activeAssistantId !== assistantId) return;
+      const fe = toFriendlyError(error, "回答过程中出现问题，请稍后重试。");
+      updateMessage(assistantId, (m) => ({
+        ...m,
+        thinking: false,
+        status: fe.code === "AGENT_ABORTED" ? "stopped" : "error",
+        error: fe.code === "AGENT_ABORTED" ? undefined : fe,
+        steps: m.steps.map((st) => (st.status === "running" ? { ...st, status: "done" } : st)),
+      }));
+      activeAssistantId = null;
+      set({ agentBusy: false });
+    }
+  }
 
   function finalizeAssistant(id: string, response: AgentResponse) {
     const actions = validActions(response.actions);

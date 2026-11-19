@@ -1,10 +1,12 @@
 import * as monaco from "monaco-editor";
+import "monaco-editor/nls/lang/zh-cn.js";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import CssWorker from "monaco-editor/language/css/css.worker?worker";
 import HtmlWorker from "monaco-editor/language/html/html.worker?worker";
 import JsonWorker from "monaco-editor/language/json/json.worker?worker";
 import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
 import { isDarkTheme, readThemeColors, subscribeTheme } from "./theme";
+import { localizeEditorContextMenu } from "./monacoLocalization";
 
 declare global {
   interface Window {
@@ -87,6 +89,7 @@ export function applyEditorTheme(): void {
 }
 
 applyEditorTheme();
+localizeEditorContextMenu();
 subscribeTheme(applyEditorTheme);
 
 export { monaco };

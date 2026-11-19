@@ -18,6 +18,7 @@ import {
   type SecurityLogger,
 } from "../workspace/path-guard.ts";
 import type { WorkspaceService } from "../workspace/workspace-service.ts";
+import { loadBuiltinAgentSkill } from "./builtin-skills.ts";
 
 export interface TurnActionCollector {
   actions: AgentGraphAction[];
@@ -63,6 +64,12 @@ const findSchema = Type.Object({
 });
 
 const emptySchema = Type.Object({});
+
+const useSkillSchema = Type.Object({
+  name: Type.String({
+    description: "Exact name of a built-in CodeCosmic skill listed in the system prompt.",
+  }),
+});
 
 const nodeDetailsSchema = Type.Object({
   nodeId: Type.Optional(
@@ -178,7 +185,30 @@ export function createCodeCosmicTools(
   // 2. Confined `ls` built on Pi's createLsToolDefinition
   const lsTool = createLsToolDefinition(deps.realRootPath);
 
-  // 3. Pure-Node workspace-confined `grep` (no external `rg` binary needed)
+  // 3. Read-only built-in skill loader; content ships in the application bundle.
+  const useSkillTool: ToolDefinition<typeof useSkillSchema, { loaded: boolean }> = {
+    name: "use_skill",
+    label: "use_skill",
+    description:
+      "Load the complete instructions for a built-in CodeCosmic skill by exact name. Use when the skill description matches the user's request.",
+    promptSnippet: "Load an applicable built-in skill",
+    parameters: useSkillSchema,
+    async execute(_toolCallId, params) {
+      const skill = loadBuiltinAgentSkill(params.name);
+      if (!skill) {
+        return {
+          content: [{ type: "text", text: `Unknown built-in skill: ${params.name}` }],
+          details: { loaded: false },
+        };
+      }
+      return {
+        content: [{ type: "text", text: skill.content }],
+        details: { loaded: true },
+      };
+    },
+  };
+
+  // 4. Pure-Node workspace-confined `grep` (no external `rg` binary needed)
   const grepTool: ToolDefinition<typeof grepSchema, { matchCount: number }> = {
     name: "grep",
     label: "grep",
@@ -425,6 +455,7 @@ export function createCodeCosmicTools(
   return [
     readTool,
     lsTool,
+    useSkillTool,
     grepTool,
     findTool,
     architectureOverviewTool,

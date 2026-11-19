@@ -3102,6 +3102,20 @@ svg.lucide {
   color: var(--text-muted);
 }
 
+.context-chip.is-snippet {
+  max-width: 100%;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.chat-msg-context.is-snippet {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
 .context-chip-main {
   border: none;
   background: transparent;
